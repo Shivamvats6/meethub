@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Http\Controllers\Super;
+
+use App\Http\Controllers\Controller;
+use App\Models\PlatformSetting;
+use App\Support\Platform;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+/** Super admin: the shared integration apps, fallback SMTP and offline-billing rules. Secrets are never sent back. */
+class PlatformSettingsController extends Controller
+{
+    public function show(): JsonResponse
+    {
+        $apps = [];
+        foreach (Platform::OAUTH as $p) {
+            $apps[$p] = [
+                'client_id' => PlatformSetting::get($p.'_client_id'),
+                'client_secret_set' => (bool) PlatformSetting::get($p.'_client_secret'),
+                'redirect_uri' => Platform::redirectUri($p),
+            ];
+        }
+        $apps['microsoft']['tenant'] = PlatformSetting::get('microsoft_tenant', 'common');
+
+        return response()->json([
+            'base_url' => Platform::baseUrl(),
+            'base_url_is_default' => in_array(rtrim((string) config('app.url'), '/'), ['', 'http://localhost'], true),
+            'apps' => $apps,
+            'smtp' => [
+                'smtp_host' => PlatformSetting::get('smtp_host'),
+                'smtp_port' => PlatformSetting::get('smtp_port', '587'),
+                'smtp_username' => PlatformSetting::get('smtp_username'),
+                'smtp_password_set' => (bool) PlatformSetting::get('smtp_password'),
+                'smtp_encryption' => PlatformSetting::get('smtp_encryption', 'tls'),
+                'mail_from_address' => PlatformSetting::get('mail_from_address'),
+            ],
+            'billing' => [
+                'grace_days' => (int) PlatformSetting::get('grace_days', 0),
+                'inactive_message' => PlatformSetting::get('inactive_message'),
+                'legal_email' => PlatformSetting::get('legal_email'),
+            ],
+        ]);
+    }
+
+    public function update(Request $request): JsonResponse
+    {
+        $d = $request->validate([
+            'apps' => 'sometimes|array',
+            'apps.*.client_id' => 'nullable|string|max:300',
+            'apps.*.client_secret' => 'nullable|string|max:500', // empty = keep existing
+            'apps.microsoft.tenant' => 'nullable|string|max:100',
+            'smtp' => 'sometimes|array',
+            'smtp.smtp_host' => 'nullable|string|max:190',
+            'smtp.smtp_port' => 'nullable|integer|min:1|max:65535',
+            'smtp.smtp_username' => 'nullable|string|max:190',
+            'smtp.smtp_password' => 'nullable|string|max:300',
+            'smtp.smtp_encryption' => 'nullable|in:tls,ssl,none',
+            'smtp.mail_from_address' => 'nullable|email|max:190',
+            'billing' => 'sometimes|array',
+            'billing.grace_days' => 'nullable|integer|min:0|max:90',
+            'billing.inactive_message' => 'nullable|string|max:500',
+            'billing.legal_email' => 'nullable|email|max:190',
+        ]);
+
+        foreach (($d['apps'] ?? []) as $provider => $a) {
+            if (! in_array($provider, Platform::OAUTH, true)) {
+                continue;
+            }
+            if (array_key_exists('client_id', $a)) {
+                PlatformSetting::put($provider.'_client_id', trim((string) $a['client_id']) ?: null);
+            }
+            if (! empty($a['client_secret'])) {
+                PlatformSetting::put($provider.'_client_secret', trim($a['client_secret']), true);
+            }
+            if ($provider === 'microsoft' && array_key_exists('tenant', $a)) {
+                PlatformSetting::put('microsoft_tenant', trim((string) $a['tenant']) ?: 'common');
+            }
+        }
+
+        if (isset($d['smtp'])) {
+            $s = $d['smtp'];
+            foreach (['smtp_host', 'smtp_port', 'smtp_username', 'smtp_encryption', 'mail_from_address'] as $k) {
+                if (array_key_exists($k, $s)) {
+                    PlatformSetting::put($k, ($s[$k] === null || $s[$k] === '') ? null : (string) $s[$k]);
+                }
+            }
+            if (! empty($s['smtp_password'])) {
+                PlatformSetting::put('smtp_password', $s['smtp_password'], true);
+            }
+        }
+
+        if (isset($d['billing'])) {
+            PlatformSetting::put('grace_days', (string) (int) ($d['billing']['grace_days'] ?? 0));
+            PlatformSetting::put('inactive_message', trim((string) ($d['billing']['inactive_message'] ?? '')) ?: null);
+            PlatformSetting::put('legal_email', trim((string) ($d['billing']['legal_email'] ?? '')) ?: null);
+        }
+
+        PlatformSetting::flush();
+
+        return $this->show();
+    }
+}

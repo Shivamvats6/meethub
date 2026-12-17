@@ -1,0 +1,60 @@
+name: Deploy to meethub.devobyte.in
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+      - name: PHP syntax + logic checks
+        run: |
+          find app routes database -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+          for f in tests/*_check.php; do php "$f"; done
+
+  deploy:
+    needs: checks
+    runs-on: ubuntu-latest
+    env:
+      HOST: ${{ secrets.SERVER_HOST }}
+      USER: ${{ secrets.SERVER_USER }}
+      APP_DIR: /var/www/meethub
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Build frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Prepare SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts
+
+      - name: Upload built frontend
+        run: |
+          ssh -i ~/.ssh/deploy_key "$USER@$HOST" "mkdir -p $APP_DIR/public/build"
+          rsync -az --delete -e "ssh -i ~/.ssh/deploy_key" public/build/ "$USER@$HOST:$APP_DIR/public/build/"
+
+      - name: Deploy on server
+        run: ssh -i ~/.ssh/deploy_key "$USER@$HOST" "SKIP_BUILD=1 bash $APP_DIR/deploy/deploy.sh"
