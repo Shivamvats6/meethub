@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react'
 import LegalFooter from '../components/LegalFooter'
+import AuthHero from '../components/AuthHero'
 import { Link, Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import { Building2, CalendarClock, Loader2, LogOut, Settings as Cog, ShieldCheck, LayoutDashboard, Users, Wallet } from 'lucide-react'
 import { ApiError, get, post } from '../lib/api'
@@ -24,7 +25,9 @@ function Login({ onDone }: { onDone: (a: Admin) => void }) {
   }
 
   return (
-    <div className="grid min-h-full place-items-center p-4">
+    <div className="grid min-h-full lg:grid-cols-2">
+      <AuthHero title="MeetHub" tagline="Run your scheduling business." />
+      <div className="grid place-items-center p-4 sm:p-8">
       <div className="w-full max-w-sm">
       <form onSubmit={submit} className="panel w-full space-y-4 p-7">
         <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-600 text-white shadow-brand"><ShieldCheck size={24} /></span>
@@ -35,6 +38,7 @@ function Login({ onDone }: { onDone: (a: Admin) => void }) {
         <button className="btn-primary w-full" disabled={busy}>{busy ? <Loader2 size={16} className="animate-spin" /> : 'Sign in'}</button>
       </form>
       <LegalFooter />
+      </div>
       </div>
     </div>
   )

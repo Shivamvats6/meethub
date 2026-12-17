@@ -1,5 +1,6 @@
 import { withBase } from '../lib/sp'
 import LegalFooter from '../components/LegalFooter'
+import AuthHero from '../components/AuthHero'
 import { FormEvent, useState } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { CalendarCheck, Loader2 } from 'lucide-react'
@@ -51,7 +52,9 @@ export default function Login() {
   }
 
   return (
-    <div className="grid min-h-full place-items-center p-4">
+    <div className="grid min-h-full lg:grid-cols-2">
+      <AuthHero title={branding.app_name} />
+      <div className="grid place-items-center p-4 sm:p-8">
       <div className="w-full max-w-md">
       <div className="card w-full p-8">
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
@@ -104,6 +107,7 @@ export default function Login() {
         )}
       </div>
       <LegalFooter />
+      </div>
       </div>
     </div>
   )

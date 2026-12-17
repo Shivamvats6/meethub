@@ -160,6 +160,7 @@ else
   setenv TENANCY_DB_PREFIX "$TENANT_PREFIX"; setenv APP_ENV production; setenv APP_DEBUG false
   ok "Updated database settings in existing .env"
 fi
+chown root:"$WEB_USER" .env   # php-fpm runs as www-data and must be able to read it
 chmod 640 .env
 
 # ---------------------------------------------------------------- 5. dependencies
