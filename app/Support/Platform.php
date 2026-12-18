@@ -21,7 +21,19 @@ class Platform
             'logo_url' => $logo ? asset($logo) : null,
             'favicon_url' => $fav ? asset($fav) : null,
             'logo_size' => (int) \App\Models\PlatformSetting::get('brand_logo_size', 36),
+            'pwa_icon_url' => self::pwaIcon('icon-192.png'),
+            'pwa_custom' => (bool) \App\Models\PlatformSetting::get('pwa_icon_version'),
         ];
+    }
+
+    /** URL of one installable-app icon: the uploaded set if there is one, else the bundled default. */
+    public static function pwaIcon(string $file): string
+    {
+        $v = \App\Models\PlatformSetting::get('pwa_icon_version');
+
+        return $v
+            ? asset('uploads/_platform/pwa/'.$file).'?v='.$v
+            : asset('icons/'.$file);
     }
 
     public static function baseUrl(): string

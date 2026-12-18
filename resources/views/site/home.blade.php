@@ -4,7 +4,7 @@
     $sec = $c['sections'];
     $name = $brand['name'];
     $logoH = max(28, min(48, (int) $brand['logo_size']));
-    $favicon = $brand['favicon_url'] ?: asset('icons/favicon-32.png');
+    $favicon = $brand['favicon_url'] ?: \App\Support\Platform::pwaIcon('favicon-32.png');
     $seoImg = $img($c['seo']['image']);
     $wa = preg_replace('/\D+/', '', (string) $c['contact']['whatsapp']);
     $ld = [
@@ -33,7 +33,7 @@
     @if($seoImg)<meta property="og:image" content="{{ $seoImg }}">@endif
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" href="{{ $favicon }}">
-    <link rel="apple-touch-icon" href="{{ $brand['logo_url'] ?: asset('icons/apple-touch-icon.png') }}">
+    <link rel="apple-touch-icon" href="{{ \App\Support\Platform::pwaIcon('apple-touch-icon.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">

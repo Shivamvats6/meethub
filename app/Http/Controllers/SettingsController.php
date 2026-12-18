@@ -22,7 +22,7 @@ class SettingsController extends Controller
         $color = Setting::get('primary_color', '#DC2626');
         $scope = rtrim((string) parse_url(url('/'), PHP_URL_PATH), '/').'/';
         $icon = fn (string $f, int $n, string $purpose = 'any') => [
-            'src' => asset('icons/'.$f), 'sizes' => $n.'x'.$n, 'type' => 'image/png', 'purpose' => $purpose,
+            'src' => \App\Support\Platform::pwaIcon($f), 'sizes' => $n.'x'.$n, 'type' => 'image/png', 'purpose' => $purpose,
         ];
 
         return response()->json([

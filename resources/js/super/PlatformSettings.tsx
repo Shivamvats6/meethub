@@ -72,6 +72,15 @@ function BrandingCard() {
           {brand.favicon_url && <button type="button" className="btn-ghost" onClick={async () => setBrand(await del<Brand>('/api/platform/favicon'))}><Trash2 size={16} /> Remove</button>}
         </div>
       </div>
+      <div>
+        <label className="mb-1.5 block text-sm font-semibold">App icon for "Install app" / home screen (square PNG, JPG or WebP, at least 512×512 px, max 4 MB)</label>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="grid h-14 w-14 place-items-center rounded-2xl border border-slate-100 bg-slate-50">{brand.pwa_icon_url ? <img src={brand.pwa_icon_url} alt="app icon" className="h-11 w-11 rounded-xl object-contain" /> : null}</span>
+          <label className="btn-ghost cursor-pointer"><Upload size={16} /> Upload app icon<input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={upload('/api/platform/pwa-icon', 'icon')} /></label>
+          {brand.pwa_custom && <button type="button" className="btn-ghost" onClick={async () => setBrand(await del<Brand>('/api/platform/pwa-icon'))}><Trash2 size={16} /> Back to default</button>}
+        </div>
+        <p className="mt-1.5 text-xs text-ink-soft">All icon sizes (Android, iPhone, maskable) are generated automatically. Already-installed apps keep the old icon until they are removed and installed again.</p>
+      </div>
       <Notice n={msg} />
       <button className="btn-primary">Save branding</button>
     </form>

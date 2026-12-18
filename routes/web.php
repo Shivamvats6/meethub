@@ -89,6 +89,11 @@ Route::prefix('super')->group(function () {
             Route::delete('/platform/logo', [PlatformSettingsController::class, 'removeLogo']);
             Route::post('/platform/favicon', [PlatformSettingsController::class, 'uploadFavicon']);
             Route::delete('/platform/favicon', [PlatformSettingsController::class, 'removeFavicon']);
+<<<<<<< HEAD
+=======
+            Route::post('/platform/pwa-icon', [PlatformSettingsController::class, 'uploadPwaIcon']);
+            Route::delete('/platform/pwa-icon', [PlatformSettingsController::class, 'removePwaIcon']);
+>>>>>>> e450718 (Add install view and merge v10 overlay)
         });
     });
 
@@ -251,6 +256,7 @@ Route::prefix('{tenant}')
     Route::get('/terms', [LegalController::class, 'terms']);
 
     Route::get('/manifest.webmanifest', [SettingsController::class, 'manifest']);
+    Route::get('/install', fn () => view('install'));
 
     Route::get('/auth/google', [GoogleLoginController::class, 'redirect'])->middleware('throttle:20,1');
     Route::get('/auth/google/callback', [GoogleLoginController::class, 'callback'])->middleware('throttle:20,1');

@@ -26,9 +26,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="{{ $appName }}">
-    <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
+    <link rel="apple-touch-icon" href="{{ \App\Support\Platform::pwaIcon('apple-touch-icon.png') }}">
     @php($favUrl = $isSuper ? ($pb['favicon_url'] ?? null) : (($f = \App\Models\Setting::get('favicon_path')) ? asset($f) : null))
-    <link rel="icon" href="{{ $favUrl ?: asset('icons/favicon-32.png') }}">
+    <link rel="icon" href="{{ $favUrl ?: \App\Support\Platform::pwaIcon('favicon-32.png') }}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

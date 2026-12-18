@@ -151,6 +151,31 @@ class PlatformSettingsController extends Controller
         return response()->json(Platform::branding());
     }
 
+    /** One picture in, the whole installable-app icon set out (192/512, maskable, Apple touch, favicon). */
+    public function uploadPwaIcon(Request $request): JsonResponse
+    {
+        $request->validate(['icon' => 'required|file|mimes:png,jpg,jpeg,webp|max:4096|dimensions:min_width=256,min_height=256']);
+        $dir = public_path('uploads/_platform/pwa');
+        try {
+            \App\Support\PwaIcons::build($request->file('icon')->getRealPath(), $dir);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+        PlatformSetting::put('pwa_icon_version', (string) time());
+
+        return response()->json(Platform::branding());
+    }
+
+    public function removePwaIcon(): JsonResponse
+    {
+        foreach (glob(public_path('uploads/_platform/pwa/*.png')) ?: [] as $f) {
+            @unlink($f);
+        }
+        PlatformSetting::put('pwa_icon_version', null);
+
+        return response()->json(Platform::branding());
+    }
+
     private function store(\Illuminate\Http\UploadedFile $file, string $key, string $prefix): void
     {
         $dir = public_path('uploads/_platform');

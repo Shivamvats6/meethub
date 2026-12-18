@@ -282,9 +282,9 @@ export default function Settings() {
 
           <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4 text-sm">
             <p className="font-semibold">Public Privacy Policy &amp; Terms pages</p>
-            <p className="mt-0.5 text-xs text-ink-mute">Ready-made pages for your workspace. Use these links in the Google / Zoom app settings and on your website.</p>
+            <p className="mt-0.5 text-xs text-ink-mute">Ready-made pages for your workspace. Use the first two in the Google / Zoom app settings and on your website. Send the install page to anyone who should add the app to their phone.</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {[['Privacy Policy', privacyUrl], ['Terms & Conditions', termsUrl]].map(([l, u]) => (
+              {[['Privacy Policy', privacyUrl], ['Terms & Conditions', termsUrl], ['App install page', privacyUrl.replace(/\/privacy$/, '/install')]].map(([l, u]) => (
                 <span key={l} className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs">
                   <a href={u} target="_blank" rel="noreferrer" className="font-bold text-brand-700 hover:underline">{l}</a>
                   <span className="max-w-[220px] truncate text-ink-mute">{window.location.origin + u}</span>

@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 
-export type Brand = { name: string; logo_url: string | null; favicon_url: string | null; logo_size: number }
+export type Brand = { name: string; logo_url: string | null; favicon_url: string | null; logo_size: number; pwa_icon_url?: string; pwa_custom?: boolean }
 
 export const defaultBrand: Brand = { name: 'MeetHub', logo_url: null, favicon_url: null, logo_size: 36 }
 
