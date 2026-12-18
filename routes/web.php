@@ -20,6 +20,8 @@ use App\Http\Controllers\EventTypeController;
 use App\Http\Controllers\GoogleLoginController;
 use App\Http\Controllers\IntegrationController;
 use App\Http\Controllers\LegalController;
+use App\Http\Controllers\SiteController;
+use App\Http\Controllers\Super\SiteAdminController;
 use App\Http\Controllers\PublicBookingController;
 use App\Http\Controllers\RoutingFormController;
 use App\Http\Controllers\RoutingPublicController;
@@ -39,7 +41,8 @@ use Illuminate\Support\Facades\Route;
 | Central (platform) routes: landing page, OAuth return bounce, super admin
 |--------------------------------------------------------------------------
 */
-Route::get('/', fn () => view('landing'));
+Route::get('/', [SiteController::class, 'home']);
+Route::post('/contact', [SiteController::class, 'lead'])->middleware('throttle:5,10');
 Route::get('/privacy', [LegalController::class, 'privacy']);
 Route::get('/terms', [LegalController::class, 'terms']);
 
@@ -51,6 +54,7 @@ Route::get('/oauth/{provider}/callback', [OAuthBounceController::class, 'handle'
 Route::prefix('super')->group(function () {
     Route::prefix('api')->group(function () {
         Route::post('/login', [SuperAuthController::class, 'login'])->middleware('throttle:6,1');
+        Route::get('/branding', [PlatformSettingsController::class, 'branding']);
 
         Route::middleware('auth:super')->group(function () {
             Route::post('/logout', [SuperAuthController::class, 'logout']);
@@ -73,6 +77,18 @@ Route::prefix('super')->group(function () {
 
             Route::get('/platform', [PlatformSettingsController::class, 'show']);
             Route::put('/platform', [PlatformSettingsController::class, 'update']);
+            Route::get('/site', [SiteAdminController::class, 'show']);
+            Route::put('/site', [SiteAdminController::class, 'update']);
+            Route::post('/site/reset', [SiteAdminController::class, 'reset']);
+            Route::post('/site/image', [SiteAdminController::class, 'image']);
+            Route::get('/site/leads', [SiteAdminController::class, 'leads']);
+            Route::put('/site/leads/{lead}/read', [SiteAdminController::class, 'markRead']);
+            Route::delete('/site/leads/{lead}', [SiteAdminController::class, 'destroyLead']);
+            Route::put('/platform/branding', [PlatformSettingsController::class, 'updateBranding']);
+            Route::post('/platform/logo', [PlatformSettingsController::class, 'uploadLogo']);
+            Route::delete('/platform/logo', [PlatformSettingsController::class, 'removeLogo']);
+            Route::post('/platform/favicon', [PlatformSettingsController::class, 'uploadFavicon']);
+            Route::delete('/platform/favicon', [PlatformSettingsController::class, 'removeFavicon']);
         });
     });
 

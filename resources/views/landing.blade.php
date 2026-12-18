@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ config('app.name', 'SchedulePro') }}</title>
-    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('icons/favicon-32.png') }}">
+    @php($pb = \App\Support\Platform::branding())
+    <title>{{ $pb['name'] }}</title>
+    <link rel="icon" href="{{ $pb['favicon_url'] ?: asset('icons/favicon-32.png') }}">
     <style>
         *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;font-family:Inter,system-ui,sans-serif;background:linear-gradient(160deg,#fff1f2,#f8fafc 60%);color:#0f172a}
         .card{width:100%;max-width:440px;background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:32px;box-shadow:0 20px 50px -20px rgba(220,38,38,.25)}

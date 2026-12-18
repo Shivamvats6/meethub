@@ -15,7 +15,7 @@ class TenantRules
         'super', 'api', 'oauth', 'auth', 'login', 'logout', 'register', 'signup', 'install', 'webhooks', 'up',
         'build', 'images', 'icons', 'storage', 'vendor', 'assets', 'static', 'public', 'hot', 'index', 'sw', 'offline',
         'manifest', 'favicon', 'robots', 'admin', 'app', 'www', 'mail', 'dashboard', 'help', 'support', 'docs', 'status',
-        'pricing', 'about', 'terms', 'privacy', 'contact', 'blog', 'demo', 'test', 'book', 'booking', 'null', 'undefined',
+        'sitemap', 'site', 'uploads', 'pricing', 'about', 'terms', 'privacy', 'contact', 'blog', 'demo', 'test', 'book', 'booking', 'null', 'undefined',
     ];
 
     public static function isValidSlug(string $slug): bool

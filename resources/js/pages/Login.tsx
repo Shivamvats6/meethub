@@ -53,7 +53,7 @@ export default function Login() {
 
   return (
     <div className="grid min-h-full lg:grid-cols-2">
-      <AuthHero title={branding.app_name} />
+      <AuthHero title={branding.app_name} logoUrl={branding.logo_url} logoSize={branding.logo_size || 36} />
       <div className="grid place-items-center p-4 sm:p-8">
       <div className="w-full max-w-md">
       <div className="card w-full p-8">

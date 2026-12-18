@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react'
-import { Check, Copy } from 'lucide-react'
-import { get, post, put } from '../lib/api'
+import { Check, Copy, Trash2, Upload } from 'lucide-react'
+import { del, get, post, put } from '../lib/api'
+import { Brand, useBrand } from './brand'
 import { Field, Notice, input } from './ui'
 
 type App = { client_id: string | null; client_secret_set: boolean; redirect_uri: string; tenant?: string }
@@ -22,6 +23,58 @@ function Copyable({ value }: { value: string }) {
         {ok ? <><Check size={15} /> Copied</> : <><Copy size={15} /> Copy</>}
       </button>
     </div>
+  )
+}
+
+function BrandingCard() {
+  const { brand, setBrand } = useBrand()
+  const [name, setName] = useState(brand.name)
+  const [size, setSize] = useState(brand.logo_size)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const upload = (path: string, field: string) => async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    if (!f) return
+    const fd = new FormData(); fd.append(field, f)
+    try { setBrand(await post<Brand>(path, fd)); setMsg({ ok: true, text: 'Uploaded.' }) }
+    catch (x: any) { setMsg({ ok: false, text: x.message }) }
+    e.target.value = ''
+  }
+  const save = async (e: FormEvent) => {
+    e.preventDefault(); setMsg(null)
+    try { setBrand(await put<Brand>('/api/platform/branding', { name, logo_size: size })); setMsg({ ok: true, text: 'Saved.' }) }
+    catch (x: any) { setMsg({ ok: false, text: x.message }) }
+  }
+
+  return (
+    <form onSubmit={save} className="panel space-y-5 p-5 sm:p-6">
+      <div><h2 className="text-lg font-extrabold">Platform branding</h2><p className="text-sm text-ink-soft">Name, logo and favicon of this admin panel, the home page and the public Privacy/Terms pages. Customer workspaces have their own branding.</p></div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Platform name"><input className={input} required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <div>
+          <div className="mb-1.5 flex items-center justify-between"><label className="text-sm font-semibold">Logo size</label><span className="chip bg-slate-100 text-xs font-bold">{size}px</span></div>
+          <input type="range" min={20} max={120} step={2} value={size} onChange={(e) => setSize(Number(e.target.value))} className="w-full accent-brand-600" />
+        </div>
+      </div>
+      <div>
+        <label className="mb-1.5 block text-sm font-semibold">Logo (PNG, JPG or WebP, max 2 MB)</label>
+        <div className="flex flex-wrap items-center gap-3">
+          {brand.logo_url && <img src={brand.logo_url} alt="logo" style={{ height: Math.min(size, 64) }} className="max-w-[220px] rounded-lg border border-slate-100 object-contain p-1" />}
+          <label className="btn-ghost cursor-pointer"><Upload size={16} /> Upload logo<input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={upload('/api/platform/logo', 'logo')} /></label>
+          {brand.logo_url && <button type="button" className="btn-ghost" onClick={async () => setBrand(await del<Brand>('/api/platform/logo'))}><Trash2 size={16} /> Remove</button>}
+        </div>
+      </div>
+      <div>
+        <label className="mb-1.5 block text-sm font-semibold">Favicon (square PNG, ICO, JPG or WebP, max 512 KB)</label>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="grid h-12 w-12 place-items-center rounded-xl border border-slate-100 bg-slate-50">{brand.favicon_url ? <img src={brand.favicon_url} alt="favicon" className="h-8 w-8 object-contain" /> : <span className="text-xs text-ink-mute">none</span>}</span>
+          <label className="btn-ghost cursor-pointer"><Upload size={16} /> Upload favicon<input type="file" accept="image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon,.ico" className="hidden" onChange={upload('/api/platform/favicon', 'favicon')} /></label>
+          {brand.favicon_url && <button type="button" className="btn-ghost" onClick={async () => setBrand(await del<Brand>('/api/platform/favicon'))}><Trash2 size={16} /> Remove</button>}
+        </div>
+      </div>
+      <Notice n={msg} />
+      <button className="btn-primary">Save branding</button>
+    </form>
   )
 }
 
@@ -63,6 +116,8 @@ export default function PlatformSettings() {
   return (
     <div className="space-y-6">
       <div><h1 className="text-2xl font-extrabold tracking-tight">Platform settings</h1><p className="text-sm text-ink-soft">Set once for all customers.</p></div>
+
+      <BrandingCard />
 
       {d.base_url_is_default && (
         <p className="rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-800">

@@ -2,16 +2,19 @@ import { FormEvent, useEffect, useState } from 'react'
 import LegalFooter from '../components/LegalFooter'
 import AuthHero from '../components/AuthHero'
 import { Link, Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
-import { Building2, CalendarClock, Loader2, LogOut, Settings as Cog, ShieldCheck, LayoutDashboard, Users, Wallet } from 'lucide-react'
+import { Building2, CalendarClock, Loader2, LogOut, Settings as Cog, ShieldCheck, LayoutDashboard, Users, Wallet, Globe } from 'lucide-react'
 import { ApiError, get, post } from '../lib/api'
 import { applyBrandColor } from '../lib/theme'
 import { Field, Notice, StateChip, daysText, fmtDate, input, money } from './ui'
 import { TenantDetail, TenantList, TenantNew } from './Tenants'
 import PlatformSettings from './PlatformSettings'
+import SiteEditor from './SiteEditor'
+import { Brand, BrandCtx, applyFavicon, defaultBrand, useBrand } from './brand'
 
 type Admin = { id: number; name: string; email: string }
 
 function Login({ onDone }: { onDone: (a: Admin) => void }) {
+  const { brand } = useBrand()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
@@ -26,12 +29,14 @@ function Login({ onDone }: { onDone: (a: Admin) => void }) {
 
   return (
     <div className="grid min-h-full lg:grid-cols-2">
-      <AuthHero title="MeetHub" tagline="Run your scheduling business." />
+      <AuthHero title={brand.name} logoUrl={brand.logo_url} logoSize={brand.logo_size} tagline="Run your scheduling business." />
       <div className="grid place-items-center p-4 sm:p-8">
       <div className="w-full max-w-sm">
       <form onSubmit={submit} className="panel w-full space-y-4 p-7">
-        <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-600 text-white shadow-brand"><ShieldCheck size={24} /></span>
-        <div><h1 className="text-xl font-extrabold">Platform admin</h1><p className="text-sm text-ink-soft">Sign in to manage customers.</p></div>
+        {brand.logo_url
+          ? <img src={brand.logo_url} alt={brand.name} style={{ height: Math.round(brand.logo_size * 1.3) }} className="max-w-[240px] object-contain" />
+          : <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-600 text-white shadow-brand"><ShieldCheck size={24} /></span>}
+        <div><h1 className="text-xl font-extrabold">{brand.logo_url ? 'Platform admin' : brand.name}</h1><p className="text-sm text-ink-soft">Sign in to manage customers.</p></div>
         <Field label="Email"><input className={input} type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         <Field label="Password"><input className={input} type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <Notice n={err ? { ok: false, text: err } : null} />
@@ -111,15 +116,18 @@ function Dashboard() {
   )
 }
 
-const nav = [['/', 'Dashboard', LayoutDashboard], ['/tenants', 'Customers', Users], ['/settings', 'Platform', Cog]] as const
+const nav = [['/', 'Dashboard', LayoutDashboard], ['/tenants', 'Customers', Users], ['/website', 'Website', Globe], ['/settings', 'Platform', Cog]] as const
 
 function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
+  const { brand } = useBrand()
   return (
     <div className="flex min-h-full flex-col md:flex-row">
       <aside className="flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white p-3 md:w-60 md:flex-col md:items-stretch md:border-b-0 md:border-r md:p-4">
         <div className="flex items-center gap-2.5 px-2 md:mb-4 md:py-2">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-600 text-white"><Building2 size={19} /></span>
-          <b className="hidden sm:block">Platform admin</b>
+          {brand.logo_url
+            ? <img src={brand.logo_url} alt={brand.name} style={{ height: brand.logo_size }} className="max-w-[170px] object-contain" />
+            : <><span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-600 text-white"><Building2 size={19} /></span>
+                <b className="hidden sm:block">{brand.name} admin</b></>}
         </div>
         <nav className="no-scrollbar flex flex-1 gap-1 overflow-x-auto md:flex-col md:overflow-visible">
           {nav.map(([to, label, Icon]) => (
@@ -134,6 +142,7 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
           <Route path="/tenants" element={<TenantList />} />
           <Route path="/tenants/new" element={<TenantNew />} />
           <Route path="/tenants/:id" element={<TenantDetail />} />
+          <Route path="/website" element={<SiteEditor />} />
           <Route path="/settings" element={<PlatformSettings />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -145,17 +154,29 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
 export default function SuperApp() {
   const [admin, setAdmin] = useState<Admin | null>(null)
   const [loading, setLoading] = useState(true)
+  const [brand, setBrandState] = useState<Brand>(defaultBrand)
   const nav2 = useNavigate()
+
+  const setBrand = (b: Brand) => {
+    setBrandState(b)
+    document.title = `${b.name} Admin`
+    applyFavicon(b.favicon_url)
+  }
 
   useEffect(() => {
     applyBrandColor('#DC2626')
-    document.title = 'Platform admin'
+    get<Brand>('/api/branding').then(setBrand).catch(() => {})
     get<{ user: Admin }>('/api/me').then((r) => setAdmin(r.user))
       .catch((e) => { if (!(e instanceof ApiError) || e.status !== 401) console.error(e) })
       .finally(() => setLoading(false))
   }, [])
 
   if (loading) return <div className="grid h-full place-items-center text-brand-600"><Loader2 className="animate-spin" size={28} /></div>
-  if (!admin) return <Login onDone={(a) => { setAdmin(a); nav2('/') }} />
-  return <Shell admin={admin} onLogout={async () => { await post('/api/logout').catch(() => {}); setAdmin(null) }} />
+  return (
+    <BrandCtx.Provider value={{ brand, setBrand }}>
+      {!admin
+        ? <Login onDone={(a) => { setAdmin(a); nav2('/') }} />
+        : <Shell admin={admin} onLogout={async () => { await post('/api/logout').catch(() => {}); setAdmin(null) }} />}
+    </BrandCtx.Provider>
+  )
 }

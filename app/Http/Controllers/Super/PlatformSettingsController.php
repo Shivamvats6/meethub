@@ -26,6 +26,7 @@ class PlatformSettingsController extends Controller
         return response()->json([
             'base_url' => Platform::baseUrl(),
             'base_url_is_default' => in_array(rtrim((string) config('app.url'), '/'), ['', 'http://localhost'], true),
+            'branding' => Platform::branding(),
             'apps' => $apps,
             'smtp' => [
                 'smtp_host' => PlatformSetting::get('smtp_host'),
@@ -99,5 +100,77 @@ class PlatformSettingsController extends Controller
         PlatformSetting::flush();
 
         return $this->show();
+    }
+
+    /** Public (no login): the sign-in page needs the name and logo before anyone is authenticated. */
+    public function branding(): JsonResponse
+    {
+        return response()->json(Platform::branding());
+    }
+
+    public function updateBranding(Request $request): JsonResponse
+    {
+        $d = $request->validate([
+            'name' => 'required|string|max:60',
+            'logo_size' => 'required|integer|min:20|max:120',
+        ]);
+        PlatformSetting::put('brand_name', trim($d['name']));
+        PlatformSetting::put('brand_logo_size', (string) $d['logo_size']);
+
+        return response()->json(Platform::branding());
+    }
+
+    public function uploadLogo(Request $request): JsonResponse
+    {
+        // SVG is intentionally not allowed (can carry scripts).
+        $request->validate(['logo' => 'required|image|mimes:png,jpg,jpeg,webp|max:2048']);
+        $this->store($request->file('logo'), 'brand_logo_path', 'logo');
+
+        return response()->json(Platform::branding());
+    }
+
+    public function removeLogo(): JsonResponse
+    {
+        $this->drop('brand_logo_path');
+
+        return response()->json(Platform::branding());
+    }
+
+    public function uploadFavicon(Request $request): JsonResponse
+    {
+        $request->validate(['favicon' => 'required|file|mimes:png,jpg,jpeg,webp,ico|max:512']);
+        $this->store($request->file('favicon'), 'brand_favicon_path', 'favicon');
+
+        return response()->json(Platform::branding());
+    }
+
+    public function removeFavicon(): JsonResponse
+    {
+        $this->drop('brand_favicon_path');
+
+        return response()->json(Platform::branding());
+    }
+
+    private function store(\Illuminate\Http\UploadedFile $file, string $key, string $prefix): void
+    {
+        $dir = public_path('uploads/_platform');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        $ext = strtolower($file->guessExtension() ?: $file->getClientOriginalExtension());
+        $name = $prefix.'-'.time().'.'.$ext;
+        $file->move($dir, $name);
+
+        $this->drop($key);
+        PlatformSetting::put($key, 'uploads/_platform/'.$name);
+    }
+
+    private function drop(string $key): void
+    {
+        $old = PlatformSetting::get($key);
+        if ($old && is_file(public_path($old))) {
+            @unlink(public_path($old));
+        }
+        PlatformSetting::put($key, null);
     }
 }

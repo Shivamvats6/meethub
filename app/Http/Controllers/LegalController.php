@@ -27,6 +27,7 @@ class LegalController extends Controller
     {
         $tenant = Tenancy::current();
         $base = rtrim(url('/'), '/'); // already includes /{slug} inside a workspace
+        $pb = $tenant ? null : \App\Support\Platform::branding();
 
         $email = $tenant
             ? (Setting::get('mail_from_address') ?: PlatformSetting::get('legal_email'))
@@ -35,10 +36,10 @@ class LegalController extends Controller
         return [
             'page' => $page,
             'isTenant' => (bool) $tenant,
-            'brand' => $tenant ? Setting::get('app_name', 'SchedulePro') : 'SchedulePro',
+            'brand' => $tenant ? Setting::get('app_name', 'SchedulePro') : $pb['name'],
             'color' => $tenant ? Setting::get('primary_color', '#DC2626') : '#DC2626',
-            'logo' => $tenant && ($l = Setting::get('logo_path')) ? asset($l) : null,
-            'favicon' => $tenant && ($f = Setting::get('favicon_path')) ? asset($f) : asset('icons/favicon-32.png'),
+            'logo' => $tenant ? (($l = Setting::get('logo_path')) ? asset($l) : null) : $pb['logo_url'],
+            'favicon' => $tenant ? (($f = Setting::get('favicon_path')) ? asset($f) : asset('icons/favicon-32.png')) : ($pb['favicon_url'] ?: asset('icons/favicon-32.png')),
             'email' => $email ?: 'support@devobyte.in',
             'home' => $tenant ? $base.'/login' : $base.'/',
             'privacyUrl' => $base.'/privacy',

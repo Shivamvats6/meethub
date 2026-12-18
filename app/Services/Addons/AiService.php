@@ -5,7 +5,7 @@ namespace App\Services\Addons;
 use App\Support\Addons;
 use Illuminate\Support\Facades\Http;
 
-/** Talks to Anthropic or any OpenAI-compatible API using the key an admin saved under Add-ons. */
+/** Talks to Anthropic, Google Gemini or any OpenAI-compatible API using the key an admin saved under Add-ons. */
 class AiService
 {
     /**
@@ -35,6 +35,26 @@ class AiService
             }
 
             return trim(collect($res->json('content', []))->where('type', 'text')->pluck('text')->implode(''));
+        }
+
+        if ($provider === 'gemini') {
+            $model = Addons::get('ai', 'model', 'gemini-2.5-flash');
+            $res = Http::withHeaders(['x-goog-api-key' => $key])
+                ->acceptJson()->timeout(60)
+                ->post('https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent', [
+                    'systemInstruction' => ['parts' => [['text' => $system]]],
+                    'contents' => collect($messages)->map(fn ($m) => [
+                        'role' => $m['role'] === 'assistant' ? 'model' : 'user',
+                        'parts' => [['text' => $m['content']]],
+                    ])->values()->all(),
+                    'generationConfig' => ['maxOutputTokens' => $maxTokens],
+                ]);
+
+            if (! $res->successful()) {
+                throw new \RuntimeException($res->json('error.message') ?: 'The AI service returned an error ('.$res->status().').');
+            }
+
+            return trim(collect($res->json('candidates.0.content.parts', []))->pluck('text')->implode(''));
         }
 
         $base = rtrim(Addons::get('ai', 'base_url', 'https://api.openai.com/v1'), '/');

@@ -123,10 +123,10 @@ export default function AddOns() {
 
       <Card icon={<Bot size={24} />} title="AI assistant" enabled={a.ai.enabled} features={['Chat button on every page', 'Drafts contracts for you', 'Read-only, changes nothing']} blurb="A chat helper (bottom-right of every page) that answers questions about your meetings, invoices and leads, and drafts contracts. It is read-only: it cannot change anything.">
         <AddonForm id="ai" data={a.ai} fields={[
-          { name: 'provider', label: 'Provider', type: 'select', options: [['anthropic', 'Anthropic (Claude)'], ['openai', 'OpenAI or compatible']] },
+          { name: 'provider', label: 'Provider', type: 'select', options: [['anthropic', 'Anthropic (Claude)'], ['gemini', 'Google Gemini'], ['openai', 'OpenAI or compatible']] },
           { name: 'api_key', label: 'API key', secret: true },
-          { name: 'model', label: 'Model (optional)', placeholder: 'claude-sonnet-4-5 / gpt-4o-mini' },
-          { name: 'base_url', label: 'Base URL (OpenAI-compatible only)', placeholder: 'https://api.openai.com/v1', show: (v) => v.provider === 'openai', hint: 'Use another URL for OpenRouter, Gemini, or a local model.' },
+          { name: 'model', label: 'Model (optional)', placeholder: 'claude-sonnet-4-5 / gemini-2.5-flash / gpt-4o-mini' },
+          { name: 'base_url', label: 'Base URL (OpenAI-compatible only)', placeholder: 'https://api.openai.com/v1', show: (v) => v.provider === 'openai', hint: 'Use another URL for OpenRouter or a local model. Gemini has its own option above.' },
         ]} extra={() => <p className="rounded-xl bg-slate-50 p-3 text-xs text-ink-soft">Each question sends a short summary of your upcoming meetings, contacts count and open invoices (names and emails of guests included) to the AI provider you choose. Pick a provider you trust with that data.</p>} />
       </Card>
 

@@ -10,6 +10,20 @@ class Platform
     public const OAUTH = ['google', 'zoom', 'microsoft', 'webex'];
 
     /** Site root (scheme + host, no workspace path). APP_URL when set, else the current request. */
+    /** Platform (super admin) branding: name, logo, favicon. Used on /super, the landing page and the central legal pages. */
+    public static function branding(): array
+    {
+        $logo = \App\Models\PlatformSetting::get('brand_logo_path');
+        $fav = \App\Models\PlatformSetting::get('brand_favicon_path');
+
+        return [
+            'name' => (string) \App\Models\PlatformSetting::get('brand_name', 'MeetHub'),
+            'logo_url' => $logo ? asset($logo) : null,
+            'favicon_url' => $fav ? asset($fav) : null,
+            'logo_size' => (int) \App\Models\PlatformSetting::get('brand_logo_size', 36),
+        ];
+    }
+
     public static function baseUrl(): string
     {
         $u = rtrim((string) config('app.url'), '/');

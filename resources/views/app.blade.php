@@ -2,7 +2,8 @@
     $tenant = \App\Support\Tenancy::current();
     $sp = $sp ?? ['mode' => 'tenant', 'slug' => $tenant?->slug, 'base' => rtrim((string) parse_url(url('/'), PHP_URL_PATH), '/')];
     $isSuper = ($sp['mode'] ?? '') === 'super';
-    $appName = $isSuper ? 'Platform admin' : \App\Models\Setting::get('app_name', 'SchedulePro');
+    $pb = $isSuper ? \App\Support\Platform::branding() : null;
+    $appName = $isSuper ? ($pb['name'].' Admin') : \App\Models\Setting::get('app_name', 'SchedulePro');
     $themeColor = $isSuper ? '#DC2626' : \App\Models\Setting::get('primary_color', '#DC2626');
 @endphp
 <!doctype html>
@@ -26,8 +27,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="{{ $appName }}">
     <link rel="apple-touch-icon" href="{{ asset('icons/apple-touch-icon.png') }}">
-    @php($fav = $isSuper ? null : \App\Models\Setting::get('favicon_path'))
-    <link rel="icon" href="{{ $fav ? asset($fav) : asset('icons/favicon-32.png') }}">
+    @php($favUrl = $isSuper ? ($pb['favicon_url'] ?? null) : (($f = \App\Models\Setting::get('favicon_path')) ? asset($f) : null))
+    <link rel="icon" href="{{ $favUrl ?: asset('icons/favicon-32.png') }}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

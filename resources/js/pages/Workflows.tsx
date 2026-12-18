@@ -92,7 +92,8 @@ const templates: { title: string; text: string; w: Workflow }[] = [
 function whenText(w: Workflow) {
   if (w.trigger !== 'before_meeting' && w.trigger !== 'after_meeting') return triggerLabels[w.trigger]
   const [n, u] = splitOffset(w.offset_minutes)
-  const unit = unitOptions.find((o) => o[0] === u)?.[1] ?? 'minutes'
+  const base = unitOptions.find((o) => o[0] === u)?.[1] ?? 'minutes'
+  const unit = n === 1 ? base.slice(0, -1) : base
   return `${n} ${unit} ${w.trigger === 'before_meeting' ? 'before' : 'after'} the meeting`
 }
 

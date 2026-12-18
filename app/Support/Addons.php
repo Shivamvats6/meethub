@@ -13,7 +13,7 @@ class Addons
     /** name => [secret?, rule]. Only these keys can be saved. */
     public const FIELDS = [
         'ai' => [
-            'provider' => [false, 'required|in:anthropic,openai'],
+            'provider' => [false, 'required|in:anthropic,openai,gemini'],
             'api_key' => [true, 'nullable|string|max:300'],
             'model' => [false, 'nullable|string|max:100'],
             'base_url' => [false, 'nullable|url|max:200'],
