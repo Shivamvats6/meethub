@@ -89,11 +89,8 @@ Route::prefix('super')->group(function () {
             Route::delete('/platform/logo', [PlatformSettingsController::class, 'removeLogo']);
             Route::post('/platform/favicon', [PlatformSettingsController::class, 'uploadFavicon']);
             Route::delete('/platform/favicon', [PlatformSettingsController::class, 'removeFavicon']);
-<<<<<<< HEAD
-=======
             Route::post('/platform/pwa-icon', [PlatformSettingsController::class, 'uploadPwaIcon']);
             Route::delete('/platform/pwa-icon', [PlatformSettingsController::class, 'removePwaIcon']);
->>>>>>> e450718 (Add install view and merge v10 overlay)
         });
     });
 
