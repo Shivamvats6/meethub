@@ -22,6 +22,10 @@ class User extends Authenticatable
         'password',
         'role',
         'timezone',
+        'notif_sound',
+        'notif_tone',
+        'notif_volume',
+        'notif_lead',
         'job_title',
     ];
 
@@ -35,6 +39,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'notif_sound' => 'boolean',
         ];
     }
 

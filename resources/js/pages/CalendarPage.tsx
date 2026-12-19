@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Loader2, Plus } from 'lucide-react'
 import ScheduleModal from '../components/ScheduleModal'
 import MiniCalendar from '../components/MiniCalendar'
+import MobileCalendar from '../components/MobileCalendar'
 import ProviderIcon from '../components/ProviderIcon'
 import { useApp } from '../context/AppContext'
 import { get } from '../lib/api'
@@ -18,12 +19,20 @@ const hours = Array.from({ length: END - START }, (_, i) => START + i)
 const fmtHour = (h: number) => `${((h + 11) % 12) + 1} ${h < 12 ? 'AM' : 'PM'}`
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 const startOfWeek = (d: Date) => addDays(d, -d.getDay())
+function useIsPhone() {
+  const q = '(max-width: 767px)'
+  const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
+  useEffect(() => { const mq = window.matchMedia(q); const f = () => setM(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f) }, [])
+  return m
+}
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 export default function CalendarPage() {
   const { user } = useApp()
   const tz = user?.timezone || 'UTC'
-  const [view, setView] = useState<View>('Day')
+  const phone = useIsPhone()
+  const [pickedView, setView] = useState<View>('Day')
+  const view: View = phone ? 'Month' : pickedView // phones load the whole month so day dots are available
   const [date, setDate] = useState(() => new Date())
   const [events, setEvents] = useState<Ev[]>([])
   const [hosts, setHosts] = useState<Host[]>([])
@@ -108,6 +117,15 @@ export default function CalendarPage() {
   const busiest = Object.entries(byDay).filter(([k]) => k.startsWith(monthKey)).sort((a, b) => b[1].length - a[1].length)[0]
 
   const dayCols = hosts.length ? hosts : [{ id: 0, name: user?.name ?? '', job_title: null }]
+
+  if (phone) {
+    return (
+      <>
+        <MobileCalendar date={date} setDate={setDate} byDay={byDay} tz={tz} todayKey={todayKey} now={nowTick} loading={loading} error={error} multiHost={hosts.length > 1} onAdd={() => setScheduling(true)} />
+        {scheduling && <ScheduleModal initialDate={date} onClose={() => setScheduling(false)} onCreated={() => { setScheduling(false); setReload((n) => n + 1) }} />}
+      </>
+    )
+  }
 
   return (
     <div className="mx-auto grid max-w-[1400px] gap-5 xl:grid-cols-[1fr_320px]">

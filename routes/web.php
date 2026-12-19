@@ -138,6 +138,10 @@ Route::prefix('{tenant}')
         Route::middleware('auth')->group(function () {
             Route::post('/logout', [AuthController::class, 'logout']);
             Route::get('/me', [AuthController::class, 'me']);
+            Route::get('/notifications', [\App\Http\Controllers\NotificationController::class, 'index']);
+            Route::post('/notifications/read', [\App\Http\Controllers\NotificationController::class, 'read']);
+            Route::delete('/notifications', [\App\Http\Controllers\NotificationController::class, 'clear']);
+            Route::put('/notification-settings', [\App\Http\Controllers\NotificationController::class, 'settings']);
 
             // Each user manages their own scheduling setup
             Route::get('/dashboard', [DashboardController::class, 'index']);

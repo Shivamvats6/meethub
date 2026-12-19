@@ -10,6 +10,7 @@ import { useApp } from '../context/AppContext'
 import AiChat from './AiChat'
 import ScheduleModal from './ScheduleModal'
 import { get } from '../lib/api'
+import NotificationBell from './NotificationBell'
 import { useInstall, useOnline } from '../lib/pwa'
 
 type NavItem = { to: string; label: string; short: string; icon: typeof Home; end?: boolean; admin?: boolean }
@@ -361,10 +362,7 @@ export default function Layout() {
             </div>
 
             <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
-              <button className="relative grid h-10 w-10 place-items-center rounded-xl hover:bg-slate-100 active:bg-slate-100" aria-label="Notifications">
-                <Bell size={20} />
-                <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-brand-600 ring-2 ring-white" />
-              </button>
+              <NotificationBell />
               <div className="hidden md:block"><ProfileMenu /></div>
               {/* phone: avatar opens the More sheet */}
               {user && <button className="grid h-9 w-9 place-items-center rounded-full bg-brand-600 text-xs font-bold text-white md:hidden" onClick={() => setMore(true)} aria-label="Account menu">{initials(user.name)}</button>}

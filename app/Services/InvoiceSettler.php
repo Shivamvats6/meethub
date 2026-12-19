@@ -23,6 +23,7 @@ class InvoiceSettler
 
         if ($paid && $invoice->status !== 'paid') {
             $invoice->forceFill(['status' => 'paid', 'paid_at' => now()])->save();
+            \App\Services\Notify::invoicePaid($invoice);
         } elseif (! $paid && $invoice->status === 'paid') {
             $invoice->forceFill(['status' => 'sent', 'paid_at' => null])->save();
         }

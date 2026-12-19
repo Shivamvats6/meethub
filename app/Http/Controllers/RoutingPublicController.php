@@ -77,6 +77,7 @@ class RoutingPublicController extends Controller
         ]);
 
         app(\App\Services\ContactService::class)->fromSubmission($submission);
+        \App\Services\Notify::lead($submission);
 
         if ($response['type'] === 'event_type') {
             $response['path'] .= '?'.http_build_query(array_filter(['name' => $name, 'email' => $email, 'sub' => $submission->id]));

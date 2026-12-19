@@ -82,6 +82,7 @@ class ContractPublicController extends Controller
         }
 
         $this->notifySigned($c);
+        \App\Services\Notify::contractSigned($c);
 
         return response()->json(['ok' => true]);
     }

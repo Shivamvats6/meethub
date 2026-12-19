@@ -77,6 +77,8 @@ class BookingService
             RoutingSubmission::whereKey($data['routing_submission_id'])->whereNull('booking_id')->update(['booking_id' => $booking->id]);
         }
 
+        \App\Services\Notify::bookingCreated($booking);
+
         // Runs right after the response is sent (no cron / worker needed for this).
         ProcessNewBooking::dispatchAfterResponse($booking->id);
 
@@ -140,7 +142,10 @@ class BookingService
 
         ProcessRescheduledBooking::dispatchAfterResponse($booking->id);
 
-        return $booking->fresh(['eventType', 'host']);
+        $booking = $booking->fresh(['eventType', 'host']);
+        \App\Services\Notify::bookingRescheduled($booking);
+
+        return $booking;
     }
 
     /** Host marks a past meeting as a no-show (triggers the "no-show" workflows). */
@@ -160,6 +165,7 @@ class BookingService
             'cancel_reason' => $reason,
         ]);
 
+        \App\Services\Notify::bookingCancelled($booking, $by);
         ProcessCancelledBooking::dispatchAfterResponse($booking->id);
     }
 }
