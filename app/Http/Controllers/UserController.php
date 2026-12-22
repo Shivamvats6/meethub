@@ -24,7 +24,7 @@ class UserController extends Controller
             'password' => 'required|string|min:8',
             'role' => ['required', Rule::in([User::ROLE_ADMIN, User::ROLE_MEMBER])],
             'job_title' => 'nullable|string|max:100',
-            'timezone' => 'nullable|timezone:all_with_bc',
+            'timezone' => ['nullable', 'string', new \App\Rules\AnyTimezone],
         ]);
 
         $user = User::create($data + ['timezone' => \App\Models\Setting::get('timezone', 'UTC')]);

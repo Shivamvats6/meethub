@@ -52,7 +52,7 @@ class PublicBookingController extends Controller
         $data = $request->validate([
             'from' => 'required|date_format:Y-m-d',
             'to' => 'required|date_format:Y-m-d|after_or_equal:from',
-            'timezone' => 'required|timezone:all_with_bc',
+            'timezone' => ['required', 'string', new \App\Rules\AnyTimezone],
         ]);
 
         $from = Carbon::parse($data['from'].' 00:00:00', $data['timezone']);
@@ -79,7 +79,7 @@ class PublicBookingController extends Controller
             'name' => 'required|string|max:120',
             'email' => 'required|email|max:190',
             'phone' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+()\\-\\s.]{6,30}$/'],
-            'timezone' => 'required|timezone:all_with_bc',
+            'timezone' => ['required', 'string', new \App\Rules\AnyTimezone],
             'location' => ['required', Rule::in($event->locations)],
             'notes' => 'nullable|string|max:2000',
             'answers' => 'nullable|array',
@@ -141,7 +141,7 @@ class PublicBookingController extends Controller
         $data = $request->validate([
             'from' => 'required|date_format:Y-m-d',
             'to' => 'required|date_format:Y-m-d|after_or_equal:from',
-            'timezone' => 'required|timezone:all_with_bc',
+            'timezone' => ['required', 'string', new \App\Rules\AnyTimezone],
         ]);
 
         $event = $booking->eventType;

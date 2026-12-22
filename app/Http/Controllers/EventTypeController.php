@@ -30,7 +30,7 @@ class EventTypeController extends Controller
         $data = $request->validate([
             'from' => 'required|date_format:Y-m-d',
             'to' => 'required|date_format:Y-m-d|after_or_equal:from',
-            'timezone' => 'required|timezone:all_with_bc',
+            'timezone' => ['required', 'string', new \App\Rules\AnyTimezone],
         ]);
 
         $eventType->setRelation('user', $request->user());
