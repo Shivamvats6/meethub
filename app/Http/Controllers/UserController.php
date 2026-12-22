@@ -18,6 +18,7 @@ class UserController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        \App\Support\Tz::fix($request);
         $data = $request->validate([
             'name' => 'required|string|max:100',
             'email' => 'required|email|unique:users,email',

@@ -49,6 +49,7 @@ class PublicBookingController extends Controller
     {
         [, $event] = $this->resolve($hostSlug, $eventSlug);
 
+        \App\Support\Tz::fix($request);
         $data = $request->validate([
             'from' => 'required|date_format:Y-m-d',
             'to' => 'required|date_format:Y-m-d|after_or_equal:from',
@@ -74,6 +75,7 @@ class PublicBookingController extends Controller
     {
         [, $event] = $this->resolve($hostSlug, $eventSlug);
 
+        \App\Support\Tz::fix($request);
         $data = $request->validate([
             'start' => 'required|date',
             'name' => 'required|string|max:120',
@@ -138,6 +140,7 @@ class PublicBookingController extends Controller
         $booking = $this->bookingFromToken($request, $uuid);
         abort_if($booking->isCancelled(), 422, 'This booking was cancelled.');
 
+        \App\Support\Tz::fix($request);
         $data = $request->validate([
             'from' => 'required|date_format:Y-m-d',
             'to' => 'required|date_format:Y-m-d|after_or_equal:from',

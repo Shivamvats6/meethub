@@ -37,6 +37,7 @@ class AvailabilityController extends Controller
 
     public function update(Request $request): JsonResponse
     {
+        \App\Support\Tz::fix($request);
         $data = $request->validate([
             'timezone' => ['required', 'string', new \App\Rules\AnyTimezone],
             'weekly' => 'required|array',

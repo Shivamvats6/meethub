@@ -27,6 +27,7 @@ class EventTypeController extends Controller
     {
         abort_unless($eventType->user_id === $request->user()->id && $eventType->is_active, 404);
 
+        \App\Support\Tz::fix($request);
         $data = $request->validate([
             'from' => 'required|date_format:Y-m-d',
             'to' => 'required|date_format:Y-m-d|after_or_equal:from',

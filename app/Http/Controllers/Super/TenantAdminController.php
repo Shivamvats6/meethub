@@ -45,6 +45,7 @@ class TenantAdminController extends Controller
 
     public function store(Request $request, TenantProvisioner $provisioner): JsonResponse
     {
+        \App\Support\Tz::fix($request);
         $d = $request->validate([
             'name' => 'required|string|max:120',
             'slug' => 'nullable|string|max:40',
@@ -127,6 +128,7 @@ class TenantAdminController extends Controller
     /** One timezone for the whole workspace: default for new users, and (optionally) applied to every existing user. */
     public function timezone(Request $request, Tenant $tenant): JsonResponse
     {
+        \App\Support\Tz::fix($request);
         $d = $request->validate(['timezone' => 'required|timezone:all_with_bc', 'apply_to_users' => 'sometimes|boolean']);
 
         $count = Tenancy::run($tenant, function () use ($d) {
