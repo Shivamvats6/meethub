@@ -89,6 +89,10 @@ class InvoiceController extends Controller
             return response()->json(['message' => 'This invoice cannot be sent.'], 422);
         }
 
+        if (! \App\Models\Setting::mailReady()) {
+            return response()->json(['message' => \App\Models\Setting::MAIL_NOT_READY, 'code' => 'mail_not_ready'], 422);
+        }
+
         $biz = BusinessController::info();
         $due = $invoice->due_date->format('M j, Y');
         $text = "Hi {$invoice->client_name},\n\n{$biz['business_name']} has sent you invoice {$invoice->number} for {$this->money($invoice->total, $invoice->currency)}, due {$due}.\n\nView and print it here:\n{$invoice->url()}".($biz['payment_instructions'] !== '' ? "\n\nHow to pay:\n{$biz['payment_instructions']}" : '');

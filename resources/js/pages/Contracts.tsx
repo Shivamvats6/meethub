@@ -70,7 +70,7 @@ export default function Contracts() {
 
   const act = async (fn: () => Promise<any>, ok?: string) => {
     setBusy(true); setError(''); setNote('')
-    try { const r = await fn(); if (r?.contract) setDetail(r.contract); if (ok) setNote(ok); await load() } catch (err: any) { setError(err.message) } finally { setBusy(false) }
+    try { const r = await fn(); if (r?.contract) setDetail(r.contract); if (ok) setNote(ok); await load(); return r } catch (err: any) { setError(err.message) } finally { setBusy(false) }
   }
 
   const saveTpl = async (e: FormEvent) => {
@@ -174,6 +174,13 @@ export default function Contracts() {
             <div className="mb-4 flex flex-wrap gap-2">
               {['draft', 'sent', 'viewed'].includes(detail.status) && (
                 <button className="btn-primary" disabled={busy} onClick={() => act(() => post(`/api/contracts/${detail.id}/send`, {}), `Email sent to ${detail.signer_email}.`)}><Send size={15} /> {detail.status === 'draft' ? 'Send for signature' : 'Resend'}</button>
+              )}
+              {['draft', 'sent', 'viewed'].includes(detail.status) && (
+                <button className="btn-ghost" disabled={busy} title="Marks the contract as sent and gives you the signing link to share on WhatsApp or anywhere else" onClick={async () => {
+                  const r = await act(() => post(`/api/contracts/${detail.id}/send`, { skip_email: true }), 'Marked as sent. Link copied: share it with the signer.')
+                  const l = (r as any)?.contract?.link
+                  if (l) navigator.clipboard?.writeText(l)
+                }}><Copy size={15} /> Get link without email</button>
               )}
               {detail.status === 'draft' && <button className="btn-ghost" onClick={() => setForm({ id: detail.id, title: detail.title, body: detail.body, template_id: '', contact_id: detail.contact_id ? String(detail.contact_id) : '', signer_name: detail.signer_name, signer_email: detail.signer_email })}>Edit</button>}
               {detail.link && <button className="btn-ghost" onClick={() => { navigator.clipboard?.writeText(detail.link!); setNote('Link copied.') }}><Copy size={15} /> Copy link</button>}

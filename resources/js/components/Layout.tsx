@@ -4,13 +4,14 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3, Bell, CalendarCheck, Check, CalendarDays, ChevronDown, Download, FileSignature, FileText,
-  GitBranch, Grid2x2, Home, Layers, Link2, LogOut, Plug, Plus, Search, Settings, Share, Sparkles, Users, UserSquare2, WifiOff, X, Zap,
+  Compass, GitBranch, Grid2x2, Home, Layers, Link2, LogOut, Plug, Plus, Search, Settings, Share, Sparkles, Users, UserSquare2, WifiOff, X, Zap,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import AiChat from './AiChat'
 import ScheduleModal from './ScheduleModal'
 import { get } from '../lib/api'
 import NotificationBell from './NotificationBell'
+import ProductTour, { tourSeen } from './ProductTour'
 import { useInstall, useOnline } from '../lib/pwa'
 
 type NavItem = { to: string; label: string; short: string; icon: typeof Home; end?: boolean; admin?: boolean }
@@ -93,6 +94,7 @@ function Sidebar() {
             key={to}
             to={to}
             end={end}
+            data-tour={`nav${to}`}
             className={({ isActive }) =>
               `nav-link group flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200 ${
                 isActive
@@ -108,7 +110,7 @@ function Sidebar() {
       </nav>
 
       {/* compact booking-link card */}
-      <div className="rounded-2xl border border-brand-100 bg-gradient-to-br from-brand-50 to-white p-3">
+      <div data-tour="booking-link" className="rounded-2xl border border-brand-100 bg-gradient-to-br from-brand-50 to-white p-3">
         <div className="flex items-center gap-2.5">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-brand-600 shadow-card"><CalendarDays size={18} /></span>
           <div className="min-w-0">
@@ -138,13 +140,13 @@ function Rail() {
       <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white shadow-brand"><CalendarCheck size={22} /></div>
       <nav className="no-scrollbar flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto px-2">
         {items.map(({ to, short, icon: Icon, end }) => (
-          <NavLink key={to} to={to} end={end} title={short}
+          <NavLink key={to} to={to} end={end} title={short} data-tour={`nav${to}`}
             className={({ isActive }) => `flex w-full flex-col items-center gap-1 rounded-xl py-2 text-[10px] font-semibold transition ${isActive ? 'bg-brand-600 text-white shadow-brand' : 'text-ink-soft hover:bg-brand-50 hover:text-brand-700'}`}>
             <Icon size={20} />{short}
           </NavLink>
         ))}
       </nav>
-      <button onClick={copy} title="Copy booking link" aria-label="Copy booking link" className="grid h-11 w-11 place-items-center rounded-xl border border-brand-100 bg-brand-50 text-brand-700">
+      <button onClick={copy} data-tour="booking-link" title="Copy booking link" aria-label="Copy booking link" className="grid h-11 w-11 place-items-center rounded-xl border border-brand-100 bg-brand-50 text-brand-700">
         {copied ? <Check size={18} /> : <Link2 size={18} />}
       </button>
     </div>
@@ -176,7 +178,7 @@ function InstallRow({ onDone }: { onDone?: () => void }) {
 /** Phone: bottom tab bar with a centre "+" action, like a native app. */
 function TabBar({ onAdd, onMore, moreActive }: { onAdd: () => void; onMore: () => void; moreActive: boolean }) {
   const tab = (to: string, label: string, Icon: typeof Home) => (
-    <NavLink key={to} to={to} end={to === '/'}
+    <NavLink key={to} to={to} end={to === '/'} data-tour={`nav${to}`}
       className={({ isActive }) => `relative flex flex-1 flex-col items-center gap-0.5 pt-2 text-[10.5px] font-semibold transition active:scale-95 ${isActive ? 'text-brand-600' : 'text-ink-mute'}`}>
       {({ isActive }) => (<>
         <span className={`absolute top-0 h-[3px] w-8 rounded-b-full bg-brand-600 transition ${isActive ? 'opacity-100' : 'opacity-0'}`} />
@@ -190,13 +192,13 @@ function TabBar({ onAdd, onMore, moreActive }: { onAdd: () => void; onMore: () =
         {tab('/', 'Home', Home)}
         {tab('/calendar', 'Calendar', CalendarDays)}
         <div className="flex flex-1 justify-center">
-          <button onClick={onAdd} aria-label="Schedule a meeting"
+          <button onClick={onAdd} data-tour="tab-add" aria-label="Schedule a meeting"
             className="-mt-5 grid h-14 w-14 place-items-center rounded-full bg-brand-600 text-white shadow-brand ring-4 ring-white transition active:scale-90">
             <Plus size={28} strokeWidth={2.5} />
           </button>
         </div>
         {tab('/bookings', 'Bookings', CalendarCheck)}
-        <button onClick={onMore} className={`flex flex-1 flex-col items-center gap-0.5 pt-2 text-[10.5px] font-semibold transition active:scale-95 ${moreActive ? 'text-brand-600' : 'text-ink-mute'}`}>
+        <button onClick={onMore} data-tour="tab-more" className={`flex flex-1 flex-col items-center gap-0.5 pt-2 text-[10.5px] font-semibold transition active:scale-95 ${moreActive ? 'text-brand-600' : 'text-ink-mute'}`}>
           <Grid2x2 size={22} strokeWidth={moreActive ? 2.5 : 2} />More
         </button>
       </div>
@@ -237,6 +239,10 @@ function MoreSheet({ onClose }: { onClose: () => void }) {
             <span className="min-w-0 flex-1"><b className="block text-sm">{copied ? 'Link copied!' : 'Copy booking link'}</b><span className="block truncate text-xs text-ink-soft">{link.replace(/^https?:\/\//, '')}</span></span>
           </button>
           <InstallRow onDone={onClose} />
+          <button onClick={() => { onClose(); setTimeout(() => window.dispatchEvent(new Event('start-tour')), 250) }} className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 px-4 py-3.5 text-left">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-brand-50 text-brand-600"><Compass size={18} /></span>
+            <span className="min-w-0 flex-1"><b className="block text-sm">Product tour</b><span className="block text-xs text-ink-soft">A quick walkthrough of the app</span></span>
+          </button>
           <button onClick={async () => { await logout(); navigate('/login') }} className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-bold text-brand-700">
             <LogOut size={18} /> Sign out
           </button>
@@ -287,6 +293,9 @@ function ProfileMenu() {
         <div className="absolute right-0 z-30 mt-2 w-52 rounded-xl border border-slate-100 bg-white p-1.5 shadow-card">
           <p className="truncate px-3 py-2 text-xs text-ink-soft">{user.email}</p>
           <InstallMenuItem onDone={() => setOpen(false)} />
+          <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold hover:bg-slate-50" onClick={() => { setOpen(false); window.dispatchEvent(new Event('start-tour')) }}>
+            <Compass size={16} /> Product tour
+          </button>
           <button
             className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
             onClick={async () => {
@@ -319,6 +328,13 @@ export default function Layout() {
   }, [])
 
   useEffect(() => { setMore(false) }, [pathname])
+
+  // First visit of the dashboard: offer the tour once per person (replay from the profile menu).
+  useEffect(() => {
+    if (!user || impersonating || pathname !== '/' || tourSeen(user.id)) return
+    const t = window.setTimeout(() => window.dispatchEvent(new Event('start-tour')), 1200)
+    return () => window.clearTimeout(t)
+  }, [user, impersonating, pathname])
 
   const onTabRoute = TAB_ROUTES.includes(pathname)
 
@@ -362,7 +378,7 @@ export default function Layout() {
             </div>
 
             <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
-              <NotificationBell />
+              <div data-tour="bell"><NotificationBell /></div>
               <div className="hidden md:block"><ProfileMenu /></div>
               {/* phone: avatar opens the More sheet */}
               {user && <button className="grid h-9 w-9 place-items-center rounded-full bg-brand-600 text-xs font-bold text-white md:hidden" onClick={() => setMore(true)} aria-label="Account menu">{initials(user.name)}</button>}
@@ -382,6 +398,7 @@ export default function Layout() {
       {more && <MoreSheet onClose={() => setMore(false)} />}
       {schedule && <ScheduleModal initialDate={new Date()} onClose={() => setSchedule(false)} onCreated={() => { setSchedule(false); navigate('/bookings') }} />}
       {ai && <AiChat />}
+      <ProductTour />
     </div>
   )
 }

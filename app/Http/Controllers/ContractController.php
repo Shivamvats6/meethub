@@ -97,15 +97,23 @@ class ContractController extends Controller
             $contract->content_hash = $contract->hash();
         }
 
-        $biz = BusinessController::info();
-        $text = "Hi {$contract->signer_name},\n\n{$biz['business_name']} has sent you \"{$contract->title}\" to review and sign online:\n\n{$contract->url()}\n\nThe link is valid until ".now()->addDays($days)->format('M j, Y').". If you have questions, just reply to this email.";
+        $skipEmail = $request->boolean('skip_email');
 
-        try {
-            Mail::to($contract->signer_email)->send(new WorkflowMail("Please sign: {$contract->title}", $text));
-        } catch (\Throwable $e) {
-            report($e);
+        if (! $skipEmail) {
+            if (! \App\Models\Setting::mailReady()) {
+                return response()->json(['message' => \App\Models\Setting::MAIL_NOT_READY, 'code' => 'mail_not_ready'], 422);
+            }
 
-            return response()->json(['message' => 'Could not send the email. Check Settings → Email (SMTP). '.$e->getMessage()], 422);
+            $biz = BusinessController::info();
+            $text = "Hi {$contract->signer_name},\n\n{$biz['business_name']} has sent you \"{$contract->title}\" to review and sign online:\n\n{$contract->url()}\n\nThe link is valid until ".now()->addDays($days)->format('M j, Y').". If you have questions, just reply to this email.";
+
+            try {
+                Mail::to($contract->signer_email)->send(new WorkflowMail("Please sign: {$contract->title}", $text));
+            } catch (\Throwable $e) {
+                report($e);
+
+                return response()->json(['message' => 'Could not send the email. Check Settings → Email (SMTP). '.$e->getMessage(), 'code' => 'mail_failed'], 422);
+            }
         }
 
         $contract->forceFill(['status' => $contract->status === 'viewed' ? 'viewed' : 'sent', 'sent_at' => now(), 'expires_at' => now()->addDays($days)])->save();

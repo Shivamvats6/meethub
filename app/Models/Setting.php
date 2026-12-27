@@ -83,6 +83,14 @@ class Setting extends Model
      * Point Laravel's mailer at this workspace's own SMTP (Settings > Email). If the workspace has not set one up,
      * fall back to the platform SMTP configured by the SaaS owner, so customers can send mail from day one.
      */
+    /** True when mail really leaves the server (an SMTP host is set) instead of just being written to the log. */
+    public static function mailReady(): bool
+    {
+        return ! in_array((string) config('mail.default'), ['log', 'array', ''], true);
+    }
+
+    public const MAIL_NOT_READY = 'Email is not set up yet, so nothing can be sent. Open Settings → Email (SMTP), save your SMTP details and press "Send test email". You can also use "Get link without email" and share the link yourself.';
+
     public static function applyMailConfig(): void
     {
         $own = (bool) self::get('smtp_host');
