@@ -35,6 +35,8 @@ class ProcessRescheduledBooking implements ShouldQueue
             report($e);
         }
 
-        $workflows->fire('booking_rescheduled', $booking->fresh(['eventType', 'host']));
+        $booking = $booking->fresh(['eventType', 'host']);
+        $workflows->fire('booking_rescheduled', $booking);
+        app(\App\Services\GuestNotifier::class)->rescheduled($booking);
     }
 }

@@ -13,7 +13,7 @@ class Booking extends Model
         'status', 'cancelled_by', 'cancel_reason',
         'meeting_provider', 'meeting_url', 'meeting_external_id', 'meeting_error',
         'cancel_token', 'utm_source', 'utm_medium', 'utm_campaign',
-        'calendar_refs', 'reschedule_count', 'contact_id', 'invitee_phone',
+        'calendar_refs', 'reschedule_count', 'contact_id', 'invitee_phone', 'guests',
     ];
 
     protected $casts = [
@@ -21,6 +21,7 @@ class Booking extends Model
         'ends_at' => 'datetime',
         'answers' => 'array',
         'calendar_refs' => 'array',
+        'guests' => 'array',
     ];
 
     public function eventType(): BelongsTo

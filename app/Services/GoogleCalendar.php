@@ -154,6 +154,9 @@ class GoogleCalendar
 
         if ($invite) {
             $body['attendees'] = [['email' => $booking->invitee_email, 'displayName' => $booking->invitee_name]];
+            foreach ($booking->guests ?? [] as $g) {
+                $body['attendees'][] = array_filter(['email' => $g['email'], 'displayName' => $g['name'] ?? null]);
+            }
         }
 
         if ($location) {

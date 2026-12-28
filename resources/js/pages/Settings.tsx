@@ -330,7 +330,7 @@ export default function Settings() {
               <Head icon={<Mail size={22} />} title="Email delivery (SMTP)" text="Booking confirmations and reminders are sent through this SMTP server. For good deliverability use a transactional provider (Brevo, Amazon SES, Mailgun, Postmark) instead of your hosting's default mail." />
               <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
                 <div><label className="mb-1.5 block text-sm font-semibold">SMTP host</label>
-                  <input className={input} value={smtp.smtp_host ?? ''} onChange={(e) => setSmtp({ ...smtp, smtp_host: e.target.value })} /></div>
+                  <input className={input} placeholder="smtp.gmail.com" value={smtp.smtp_host ?? ''} onChange={(e) => setSmtp({ ...smtp, smtp_host: e.target.value })} /></div>
                 <div><label className="mb-1.5 block text-sm font-semibold">Port</label>
                   <input className={input} value={smtp.smtp_port} onChange={(e) => setSmtp({ ...smtp, smtp_port: e.target.value })} /></div>
               </div>

@@ -165,6 +165,10 @@ class SettingsController extends Controller
             'mail_from_name' => 'nullable|string',
         ]);
 
+        if (blank($data['smtp_host'] ?? null) && (filled($data['smtp_username'] ?? null) || filled($request->input('smtp_password')))) {
+            return response()->json(['message' => 'Enter the SMTP host too (for Gmail it is smtp.gmail.com). Without a host no email can be sent.', 'errors' => ['smtp_host' => ['The SMTP host is required.']]], 422);
+        }
+
         $password = $data['smtp_password'] ?? null;
         unset($data['smtp_password']);
 
@@ -180,6 +184,10 @@ class SettingsController extends Controller
     public function testSmtp(Request $request): JsonResponse
     {
         Setting::applyMailConfig();
+
+        if (! Setting::mailReady()) {
+            return response()->json(['ok' => false, 'message' => 'No SMTP host is saved yet, so nothing was sent. Enter the SMTP host (for Gmail: smtp.gmail.com), save, then test again.'], 422);
+        }
 
         try {
             Mail::raw('Your SMTP settings work.', function ($message) use ($request) {

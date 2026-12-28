@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Services\BookingService;
+use App\Services\GuestNotifier;
 use App\Services\SlotUnavailableException;
 use Illuminate\Validation\Rule;
 use Illuminate\Http\JsonResponse;
@@ -25,6 +26,8 @@ class BookingController extends Controller
             'phone' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+()\-\s.]{6,30}$/'],
             'location' => 'required|string',
             'notes' => 'nullable|string|max:2000',
+            'guests' => 'nullable|array|max:10',
+            'guests.*' => 'nullable|email|max:190',
         ]);
 
         $event = $user->eventTypes()->where('is_active', true)->findOrFail($data['event_type_id']);
@@ -43,6 +46,7 @@ class BookingController extends Controller
                 'timezone' => $user->timezone ?: 'UTC',
                 'location' => $data['location'],
                 'notes' => $data['notes'] ?? null,
+                'guests' => $data['guests'] ?? [],
                 'utm_source' => 'dashboard',
             ]);
         } catch (SlotUnavailableException $e) {
@@ -69,7 +73,7 @@ class BookingController extends Controller
             default => $query->where('status', 'confirmed')->where('ends_at', '>=', now())->orderBy('starts_at'),
         };
 
-        $bookings = $query->limit(200)->get()->map(fn (Booking $b) => [
+        $bookings = $query->limit(500)->get()->map(fn (Booking $b) => [
             'id' => $b->id,
             'invitee_name' => $b->invitee_name,
             'invitee_email' => $b->invitee_email,
@@ -84,11 +88,52 @@ class BookingController extends Controller
             'reschedule_count' => $b->reschedule_count,
             'answers' => $b->answers ?? [],
             'event_type' => $b->eventType?->name,
+            'event_type_id' => $b->event_type_id,
             'event_color' => $b->eventType?->color,
             'host_name' => $b->host?->name,
+            'host_id' => $b->host_id,
+            'guests' => $b->guests ?? [],
         ]);
 
         return response()->json(['bookings' => $bookings]);
+    }
+
+    /** Host adds one more view-only guest to an existing booking; they are emailed the invitation. */
+    public function addGuest(Request $request, Booking $booking): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isAdmin() || $booking->host_id === $user->id, 403);
+
+        $data = $request->validate(['email' => 'required|email|max:190', 'name' => 'nullable|string|max:120']);
+
+        if ($booking->isCancelled() || $booking->ends_at->isPast()) {
+            return response()->json(['message' => 'You can only add guests to upcoming meetings.'], 422);
+        }
+
+        $booking->loadMissing('host');
+        $existing = $booking->guests ?? [];
+        $merged = GuestNotifier::clean(array_merge($existing, [['email' => $data['email'], 'name' => $data['name'] ?? null]]), [$booking->invitee_email, $booking->host->email]);
+
+        if (count($merged) === count($existing)) {
+            return response()->json(['message' => 'That email is already on this meeting (or is the booker or host).'], 422);
+        }
+
+        $booking->update(['guests' => $merged]);
+        app(GuestNotifier::class)->invite($booking->fresh(['eventType', 'host']), [strtolower($data['email'])]);
+
+        return response()->json(['guests' => $merged]);
+    }
+
+    public function removeGuest(Request $request, Booking $booking): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isAdmin() || $booking->host_id === $user->id, 403);
+
+        $email = strtolower((string) $request->input('email'));
+        $left = array_values(array_filter($booking->guests ?? [], fn ($g) => strtolower($g['email']) !== $email));
+        $booking->update(['guests' => $left ?: null]);
+
+        return response()->json(['guests' => $left]);
     }
 
     public function noShow(Request $request, Booking $booking, BookingService $service): JsonResponse

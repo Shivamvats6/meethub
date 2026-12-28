@@ -122,8 +122,19 @@ class EventTypeController extends Controller
             'host_ids' => 'nullable|array',
             'host_ids.*' => 'integer|exists:users,id',
             'questions' => 'nullable|array|max:20',
+            'custom_availability' => 'nullable|array',
+            'custom_availability.weekly' => 'nullable|array',
+            'custom_availability.weekly.*' => 'nullable|array|max:6',
+            'custom_availability.weekly.*.*.start' => 'required|date_format:H:i',
+            'custom_availability.weekly.*.*.end' => 'required|date_format:H:i',
+            'custom_availability.overrides' => 'nullable|array|max:200',
+            'custom_availability.overrides.*.date' => 'required|date_format:Y-m-d',
+            'custom_availability.overrides.*.is_unavailable' => 'required|boolean',
+            'custom_availability.overrides.*.start' => 'nullable|date_format:H:i',
+            'custom_availability.overrides.*.end' => 'nullable|date_format:H:i',
         ]);
 
+        $data['custom_availability'] = $this->cleanAvailability($data['custom_availability'] ?? null);
         $data['kind'] = $data['kind'] ?? 'one_on_one';
         $data['questions'] = FormSchema::normalize($data['questions'] ?? []);
 
@@ -148,6 +159,52 @@ class EventTypeController extends Controller
         ]);
 
         return $data;
+    }
+
+    /** @return array<string, mixed>|null  null = use the host's own availability */
+    private function cleanAvailability(?array $in): ?array
+    {
+        if (! $in || empty($in['weekly'])) {
+            return null;
+        }
+
+        $weekly = [];
+        foreach ($in['weekly'] as $day => $intervals) {
+            $day = (int) $day;
+            $list = array_values(array_filter((array) $intervals));
+            if ($day < 0 || $day > 6 || ! $list) {
+                continue;
+            }
+            usort($list, fn ($a, $b) => strcmp($a['start'], $b['start']));
+            $prevEnd = null;
+            foreach ($list as $i) {
+                if ($i['end'] <= $i['start']) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['custom_availability' => 'End time must be after start time.']);
+                }
+                if ($prevEnd !== null && $i['start'] < $prevEnd) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['custom_availability' => 'Time ranges on the same day cannot overlap.']);
+                }
+                $prevEnd = $i['end'];
+            }
+            $weekly[$day] = array_map(fn ($i) => ['start' => $i['start'], 'end' => $i['end']], $list);
+        }
+
+        if (! $weekly) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['custom_availability' => 'Add at least one available time, or switch back to your default availability.']);
+        }
+
+        $overrides = [];
+        foreach ($in['overrides'] ?? [] as $o) {
+            if (empty($o['is_unavailable']) && (empty($o['start']) || empty($o['end']) || $o['end'] <= $o['start'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['custom_availability' => 'Custom hours need a valid start and end time.']);
+            }
+            $overrides[] = [
+                'date' => $o['date'], 'is_unavailable' => (bool) $o['is_unavailable'],
+                'start' => empty($o['is_unavailable']) ? $o['start'] : null, 'end' => empty($o['is_unavailable']) ? $o['end'] : null,
+            ];
+        }
+
+        return ['weekly' => $weekly, 'overrides' => $overrides];
     }
 
     private function uniqueSlug(Request $request, string $source, ?int $ignoreId = null): string
@@ -191,6 +248,7 @@ class EventTypeController extends Controller
             'kind' => $e->kind,
             'host_ids' => $e->isRoundRobin() ? $e->hosts()->pluck('users.id')->all() : [],
             'questions' => $e->questions ?? [],
+            'custom_availability' => $e->custom_availability,
             'booking_url' => $e->bookingUrl(),
         ];
     }

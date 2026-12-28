@@ -14,13 +14,14 @@ class EventType extends Model
     protected $fillable = [
         'user_id', 'name', 'slug', 'description', 'duration_minutes', 'color', 'locations', 'location_details',
         'buffer_before', 'buffer_after', 'min_notice_minutes', 'max_days_ahead', 'slot_interval',
-        'daily_limit', 'weekly_limit', 'is_active', 'kind', 'questions',
+        'daily_limit', 'weekly_limit', 'is_active', 'kind', 'questions', 'custom_availability',
     ];
 
     protected $casts = [
         'locations' => 'array',
         'location_details' => 'array',
         'questions' => 'array',
+        'custom_availability' => 'array',
         'is_active' => 'boolean',
     ];
 

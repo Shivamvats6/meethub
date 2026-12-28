@@ -57,6 +57,7 @@ class BookingService
                 'invitee_name' => $data['name'],
                 'invitee_email' => $data['email'],
                 'invitee_phone' => $data['phone'] ?? null,
+                'guests' => ($g = GuestNotifier::clean($data['guests'] ?? null, [$data['email'], $host->email])) ? $g : null,
                 'invitee_timezone' => $data['timezone'] ?? 'UTC',
                 'notes' => $data['notes'] ?? null,
                 'answers' => ! empty($data['answers']) ? $data['answers'] : null,

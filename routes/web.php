@@ -193,6 +193,8 @@ Route::prefix('{tenant}')
             Route::get('/event-types/{eventType}/slots', [EventTypeController::class, 'slots']);
             Route::post('/bookings/{booking}/cancel', [BookingController::class, 'cancel']);
             Route::post('/bookings/{booking}/no-show', [BookingController::class, 'noShow']);
+            Route::post('/bookings/{booking}/guests', [BookingController::class, 'addGuest']);
+            Route::delete('/bookings/{booking}/guests', [BookingController::class, 'removeGuest']);
 
             Route::get('/integrations', [IntegrationController::class, 'index']);
             Route::get('/integrations/{provider}/connect', [IntegrationController::class, 'connect']);

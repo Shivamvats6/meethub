@@ -84,6 +84,8 @@ class PublicBookingController extends Controller
             'timezone' => ['required', 'string', new \App\Rules\AnyTimezone],
             'location' => ['required', Rule::in($event->locations)],
             'notes' => 'nullable|string|max:2000',
+            'guests' => 'nullable|array|max:10',
+            'guests.*' => 'nullable|email|max:190',
             'answers' => 'nullable|array',
             'routing_submission_id' => 'nullable|integer',
             'utm_source' => 'nullable|string|max:190',
@@ -107,6 +109,7 @@ class PublicBookingController extends Controller
             'booking' => $this->presentBooking($booking->load(['eventType', 'host'])),
             'manage_url' => url('/booking/'.$booking->uuid.'?token='.$booking->cancel_token),
             'token' => $booking->cancel_token,
+            'emails' => \App\Models\Setting::mailReady() || (bool) $booking->host->integration('google'),
         ], 201);
     }
 
@@ -262,6 +265,7 @@ class PublicBookingController extends Controller
             'event_slug' => $b->eventType->slug,
             'host_slug' => $b->host->slug,
             'host_timezone' => $b->host->timezone,
+            'guests' => \App\Services\GuestNotifier::emails($b),
         ];
     }
 }

@@ -92,6 +92,12 @@ class WorkflowRunner
             return false;
         }
 
+        if ($workflow->channel !== 'sms' && ! Setting::mailReady()) {
+            $log->update(['status' => 'failed', 'error' => 'Email is not set up (Settings → Email / SMTP), so nothing was sent.']);
+
+            return false;
+        }
+
         try {
             $to = $workflow->channel === 'sms' ? (string) $booking->invitee_phone : ($workflow->audience === 'host' ? $booking->host->email : $booking->invitee_email);
             $this->deliver($workflow, $booking, $to);

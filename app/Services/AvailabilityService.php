@@ -69,9 +69,20 @@ class AvailabilityService
         $host = $eventType->user;
         $tz = $host->timezone ?: 'UTC';
 
+        // An event type can carry its own weekly hours (and date-specific hours) instead of the host's defaults.
+        $custom = is_array($eventType->custom_availability) && ! empty($eventType->custom_availability['weekly']) ? $eventType->custom_availability : null;
+
         $weekly = [];
-        foreach ($host->availabilityRules()->orderBy('start_time')->get() as $rule) {
-            $weekly[(int) $rule->day_of_week][] = [$rule->start_time, $rule->end_time];
+        if ($custom) {
+            foreach ($custom['weekly'] as $day => $intervals) {
+                foreach ($intervals as $i) {
+                    $weekly[(int) $day][] = [$i['start'], $i['end']];
+                }
+            }
+        } else {
+            foreach ($host->availabilityRules()->orderBy('start_time')->get() as $rule) {
+                $weekly[(int) $rule->day_of_week][] = [$rule->start_time, $rule->end_time];
+            }
         }
 
         $fromDate = Carbon::createFromTimestamp($fromTs, $tz)->subDays(2)->toDateString();
@@ -87,6 +98,20 @@ class AvailabilityService
             } else {
                 $overrides[$key][] = [$o->start_time, $o->end_time];
             }
+        }
+
+        // Date-specific hours of this event type win over the host's own entries for the same date.
+        $eventOverrides = [];
+        foreach ($custom['overrides'] ?? [] as $o) {
+            $key = $o['date'];
+            if (! empty($o['is_unavailable'])) {
+                $eventOverrides[$key] = null;
+            } elseif (! array_key_exists($key, $eventOverrides) || $eventOverrides[$key] !== null) {
+                $eventOverrides[$key][] = [$o['start'], $o['end']];
+            }
+        }
+        foreach ($eventOverrides as $key => $value) {
+            $overrides[$key] = $value;
         }
 
         // Existing confirmed bookings of this host (all event types) block time.

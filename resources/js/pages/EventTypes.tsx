@@ -1,12 +1,18 @@
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Toggle from '../components/Toggle'
 import ProviderIcon from '../components/ProviderIcon'
-import { Clock, Copy, ExternalLink, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { CalendarClock, Clock, Copy, ExternalLink, Layers, Loader2, MapPin, Pencil, Plus, Trash2, User, X } from 'lucide-react'
 import { del, get, post, put } from '../lib/api'
 import { locationLabels } from '../lib/format'
 import { Question, QuestionsEditor } from '../components/QuestionFields'
 import { useApp } from '../context/AppContext'
+import ViewToggle from '../components/ViewToggle'
+import { useViewMode } from '../lib/useViewMode'
+import { FilterBar, FilterSelect, SearchBox } from '../components/Filters'
+import { OverridesEditor, Override, Weekly, WeeklyEditor, defaultWeek } from '../components/AvailabilityEditor'
+
+type CustomAvail = { weekly: Weekly; overrides: Override[] } | null
 
 type EventType = {
   id: number
@@ -28,6 +34,7 @@ type EventType = {
   kind: 'one_on_one' | 'round_robin'
   host_ids: number[]
   questions: Question[]
+  custom_availability: CustomAvail
   booking_url: string
 }
 
@@ -36,7 +43,7 @@ const blank = {
   locations: ['google_meet'] as string[], location_details: {} as EventType['location_details'],
   buffer_before: 0, buffer_after: 0, min_notice_minutes: 240, max_days_ahead: 60,
   slot_interval: null as number | null, daily_limit: null as number | null, weekly_limit: null as number | null, is_active: true,
-  kind: 'one_on_one' as 'one_on_one' | 'round_robin', host_ids: [] as number[], questions: [] as Question[],
+  kind: 'one_on_one' as 'one_on_one' | 'round_robin', host_ids: [] as number[], questions: [] as Question[], custom_availability: null as CustomAvail,
 }
 
 const input =
@@ -59,6 +66,15 @@ export default function EventTypes() {
   const [members, setMembers] = useState<{ id: number; name: string }[]>([])
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState<number | null>(null)
+  const [view, setView] = useViewMode('event-types')
+  const [q, setQ] = useState('')
+  const [fStatus, setFStatus] = useState('')
+  const [fDuration, setFDuration] = useState('')
+  const [fApp, setFApp] = useState('')
+  const [fKind, setFKind] = useState('')
+  const [fPerson, setFPerson] = useState('')
+  const [fAvail, setFAvail] = useState('')
+  const [sort, setSort] = useState('newest')
 
   const load = async () => {
     const r = await get<{ event_types: EventType[] }>('/api/event-types')
@@ -69,6 +85,37 @@ export default function EventTypes() {
     load().catch(() => setLoading(false))
     get<{ members: { id: number; name: string }[] }>('/api/team-members').then((r) => setMembers(r.members)).catch(() => {})
   }, [])
+
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    const list = items.filter((it) => {
+      if (needle && !`${it.name} ${it.description ?? ''} ${it.slug}`.toLowerCase().includes(needle)) return false
+      if (fStatus && (fStatus === 'active') !== it.is_active) return false
+      if (fDuration && it.duration_minutes !== Number(fDuration)) return false
+      if (fApp && !it.locations.includes(fApp)) return false
+      if (fKind && it.kind !== fKind) return false
+      if (fAvail && (fAvail === 'custom') !== !!it.custom_availability) return false
+      if (fPerson) {
+        const pid = Number(fPerson)
+        const mine = pid === user?.id && it.kind !== 'round_robin'
+        if (!mine && !it.host_ids.includes(pid)) return false
+      }
+      return true
+    })
+    return [...list].sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name) : sort === 'duration' ? a.duration_minutes - b.duration_minutes : b.id - a.id)
+  }, [items, q, fStatus, fDuration, fApp, fKind, fPerson, fAvail, sort, user?.id])
+
+  const durations = useMemo(() => Array.from(new Set(items.map((i) => i.duration_minutes))).sort((a, b) => a - b), [items])
+  const activeCount = [fStatus, fDuration, fApp, fKind, fPerson, fAvail].filter(Boolean).length + (sort !== 'newest' ? 1 : 0)
+  const clearFilters = () => { setFStatus(''); setFDuration(''); setFApp(''); setFKind(''); setFPerson(''); setFAvail(''); setSort('newest') }
+
+  const useCustomHours = async (on: boolean) => {
+    if (!editing) return
+    if (!on) { setEditing({ ...editing, custom_availability: null }); return }
+    let weekly: Weekly = defaultWeek()
+    try { const r = await get('/api/availability'); weekly = r.weekly } catch { /* keep defaults */ }
+    setEditing({ ...editing, custom_availability: { weekly, overrides: [] } })
+  }
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
@@ -134,6 +181,22 @@ export default function EventTypes() {
         </div>
       </div>
 
+      {!loading && items.length > 0 && (
+        <FilterBar
+          search={<SearchBox value={q} onChange={setQ} placeholder="Search event types..." />}
+          right={<ViewToggle value={view} onChange={setView} />}
+          activeCount={activeCount} onClear={clearFilters} shown={filtered.length} total={items.length} noun="event type"
+        >
+          <FilterSelect icon={<Layers size={15} />} label="Status" value={fStatus} onChange={setFStatus} options={[{ value: 'active', label: 'Active' }, { value: 'off', label: 'Hidden / off' }]} />
+          <FilterSelect icon={<Clock size={15} />} label="Duration" value={fDuration} onChange={setFDuration} options={durations.map((d) => ({ value: String(d), label: `${d} min` }))} />
+          <FilterSelect icon={<MapPin size={15} />} label="Meeting app" value={fApp} onChange={setFApp} options={available.map((a) => ({ value: a, label: locationLabels[a] ?? a }))} />
+          <FilterSelect icon={<User size={15} />} label="Person" value={fPerson} onChange={setFPerson} options={members.map((m) => ({ value: String(m.id), label: m.name }))} />
+          <FilterSelect label="Type" value={fKind} onChange={setFKind} options={[{ value: 'one_on_one', label: 'One-on-one' }, { value: 'round_robin', label: 'Team round-robin' }]} />
+          <FilterSelect icon={<CalendarClock size={15} />} label="Availability" value={fAvail} onChange={setFAvail} options={[{ value: 'default', label: 'Default hours' }, { value: 'custom', label: 'Custom hours' }]} />
+          <FilterSelect label="Sort" value={sort === 'newest' ? '' : sort} onChange={(v) => setSort(v || 'newest')} allLabel="Newest first" options={[{ value: 'name', label: 'Name A–Z' }, { value: 'duration', label: 'Shortest first' }]} />
+        </FilterBar>
+      )}
+
       {loading && <div className="skeleton h-28" />}
       {!loading && items.length === 0 && (
         <div className="card p-10 text-center">
@@ -142,9 +205,13 @@ export default function EventTypes() {
           <button className="btn-primary" onClick={() => setEditing({ ...blank })}><Plus size={16} /> Create event type</button>
         </div>
       )}
+      {!loading && items.length > 0 && filtered.length === 0 && (
+        <div className="card p-10 text-center"><p className="font-bold">No event types match these filters</p><button className="btn-ghost mt-3" onClick={() => { setQ(''); clearFilters() }}>Clear filters</button></div>
+      )}
 
+      {view === 'grid' ? (
       <div className="stagger grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-        {items.map((it) => (
+        {filtered.map((it) => (
           <article key={it.id} className={`lift group relative flex flex-col overflow-hidden rounded-3xl border border-white/70 bg-white shadow-card ${it.is_active ? '' : 'opacity-70'}`}>
             <div className="h-1.5" style={{ background: `linear-gradient(90deg, ${it.color}, ${it.color}99)` }} />
             <div className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full opacity-20 blur-2xl transition-opacity duration-500 group-hover:opacity-40" style={{ background: it.color }} />
@@ -164,6 +231,7 @@ export default function EventTypes() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <span className="chip gap-1.5 bg-slate-100 text-ink-soft"><Clock size={13} /> {it.duration_minutes} min</span>
+                {it.custom_availability && <span className="chip gap-1.5 bg-brand-50 text-brand-700"><CalendarClock size={13} /> Custom hours</span>}
                 {it.locations.map((l) => (
                   <span key={l} className="chip gap-1.5 bg-slate-100 text-ink-soft"><ProviderIcon provider={l} size={14} /> {locationLabels[l] ?? l}</span>
                 ))}
@@ -181,6 +249,34 @@ export default function EventTypes() {
           </article>
         ))}
       </div>
+      ) : (
+      <div className="card divide-y divide-slate-100 overflow-hidden !p-0">
+        {filtered.map((it) => (
+          <div key={it.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 p-4 transition hover:bg-slate-50/70 ${it.is_active ? '' : 'opacity-70'}`}>
+            <span className="h-10 w-1.5 shrink-0 rounded-full" style={{ background: it.color }} />
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="truncate font-extrabold">{it.name}</p>
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
+                <span className="inline-flex items-center gap-1"><Clock size={12} /> {it.duration_minutes} min</span>
+                {it.kind === 'round_robin' && <span className="font-semibold text-brand-700">Team</span>}
+                {it.custom_availability && <span className="inline-flex items-center gap-1 font-semibold text-brand-700"><CalendarClock size={12} /> Custom hours</span>}
+                <span className="truncate">/{it.slug}</span>
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">{it.locations.map((l) => <span key={l} title={locationLabels[l] ?? l}><ProviderIcon provider={l} size={20} /></span>)}</div>
+            <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs font-bold text-ink-soft">
+              {it.is_active ? 'On' : 'Off'}<Toggle checked={it.is_active} onChange={() => toggle(it)} label={`${it.name} active`} />
+            </label>
+            <div className="flex items-center gap-0.5">
+              <button className="rounded-xl p-2.5 text-ink-soft hover:bg-slate-100" onClick={() => copy(it)} aria-label="Copy link" title={copied === it.id ? 'Copied' : 'Copy link'}><Copy size={17} /></button>
+              <a className="rounded-xl p-2.5 text-ink-soft hover:bg-slate-100" href={it.booking_url} target="_blank" rel="noreferrer" aria-label="Open"><ExternalLink size={17} /></a>
+              <button className="rounded-xl p-2.5 text-ink-soft hover:bg-slate-100" onClick={() => { setError(''); setEditing({ ...blank, ...it }) }} aria-label="Edit"><Pencil size={17} /></button>
+              <button className="rounded-xl p-2.5 text-ink-soft hover:bg-brand-50 hover:text-brand-700" onClick={() => remove(it)} aria-label="Delete"><Trash2 size={17} /></button>
+            </div>
+          </div>
+        ))}
+      </div>
+      )}
 
       {editing && (
         <div className="fixed inset-0 z-50 flex justify-end">
@@ -272,6 +368,29 @@ export default function EventTypes() {
                   </select></div>
                 <div><label className={label}>Link name (URL)</label>
                   <input className={input} placeholder="auto" value={editing.slug} onChange={(e) => setEditing({ ...editing, slug: e.target.value.toLowerCase() })} /></div>
+              </div>
+
+              <div>
+                <label className={label}>Availability</label>
+                <p className="mb-2 text-xs text-ink-soft">Which hours can guests book for this event? Your default hours live under Availability.</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {([[false, 'My default hours', 'Same as every other event'], [true, 'Custom hours', 'Only for this event']] as const).map(([custom, t, sub]) => (
+                    <button key={t} type="button" onClick={() => useCustomHours(custom)}
+                      className={`rounded-xl border-2 px-3 py-2.5 text-left transition ${!!editing.custom_availability === custom ? 'border-brand-600 bg-brand-50' : 'border-slate-200 hover:border-brand-200'}`}>
+                      <span className="block text-sm font-bold">{t}</span><span className="block text-xs text-ink-soft">{sub}</span>
+                    </button>
+                  ))}
+                </div>
+                {editing.custom_availability && (
+                  <div className="mt-3 space-y-4 rounded-xl border border-slate-200 p-3">
+                    <p className="text-xs text-ink-soft">Weekly hours for this event (in your time zone). Meetings you already have still block time.</p>
+                    <WeeklyEditor value={editing.custom_availability.weekly} onChange={(w) => setEditing({ ...editing, custom_availability: { ...editing.custom_availability!, weekly: w } })} />
+                    <div>
+                      <p className="mb-2 text-sm font-bold">Date-specific hours for this event</p>
+                      <OverridesEditor value={editing.custom_availability.overrides} onChange={(o) => setEditing({ ...editing, custom_availability: { ...editing.custom_availability!, overrides: o } })} />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div>

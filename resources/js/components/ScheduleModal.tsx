@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react'
+import GuestsInput from './GuestsInput'
 import { Link } from 'react-router-dom'
 import { Loader2, X } from 'lucide-react'
 import ProviderIcon from './ProviderIcon'
@@ -21,6 +22,7 @@ export default function ScheduleModal({ initialDate, onClose, onCreated }: { ini
   const [start, setStart] = useState('')
   const [location, setLocation] = useState('')
   const [f, setF] = useState({ name: '', email: '', phone: '', notes: '' })
+  const [guests, setGuests] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -45,7 +47,7 @@ export default function ScheduleModal({ initialDate, onClose, onCreated }: { ini
     e.preventDefault()
     setBusy(true); setError('')
     try {
-      await post('/api/bookings', { event_type_id: Number(typeId), start, name: f.name, email: f.email, phone: f.phone || null, location, notes: f.notes || null })
+      await post('/api/bookings', { event_type_id: Number(typeId), start, name: f.name, email: f.email, phone: f.phone || null, location, notes: f.notes || null, guests })
       onCreated()
     } catch (err: any) { setError(err.message) } finally { setBusy(false) }
   }
@@ -89,6 +91,7 @@ export default function ScheduleModal({ initialDate, onClose, onCreated }: { ini
               <label className="text-sm font-semibold">Guest name<input required className={`${input} mt-1`} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
               <label className="text-sm font-semibold">Guest email<input required type="email" className={`${input} mt-1`} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></label>
               <label className="text-sm font-semibold sm:col-span-2">Phone (optional)<input className={`${input} mt-1`} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
+              <div className="sm:col-span-2"><p className="mb-1 text-sm font-semibold">Guests <span className="font-normal text-ink-mute">(optional, view-only)</span></p><GuestsInput value={guests} onChange={setGuests} ownEmail={f.email} /></div>
               <label className="text-sm font-semibold sm:col-span-2">Notes<textarea rows={2} className={`${input} mt-1`} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
             </div>
             <p className="text-xs text-ink-soft">The guest gets the usual confirmation email with the meeting link.</p>

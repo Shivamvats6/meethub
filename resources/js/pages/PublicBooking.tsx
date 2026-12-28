@@ -2,7 +2,8 @@ import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react'
 import LegalFooter from '../components/LegalFooter'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import ProviderIcon from '../components/ProviderIcon'
-import { ArrowRight, CalendarCheck, Check, Clock, ExternalLink, Globe, Loader2, Video } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CalendarCheck, Check, Clock, ExternalLink, Globe, Loader2, Users, Video } from 'lucide-react'
+import GuestsInput from '../components/GuestsInput'
 import MiniCalendar from '../components/MiniCalendar'
 import { Answers, Question, QuestionInputs } from '../components/QuestionFields'
 import { useApp } from '../context/AppContext'
@@ -18,17 +19,17 @@ type EventInfo = {
 type BookingInfo = {
   uuid: string; event_name: string; duration_minutes: number; host_name: string; invitee_name: string
   invitee_email: string; invitee_timezone: string; starts_at: string; ends_at: string; status: string
-  meeting_provider: string; meeting_provider_label: string; meeting_url: string | null
+  meeting_provider: string; meeting_provider_label: string; meeting_url: string | null; guests?: string[]; is_guest?: boolean
 }
 
 const input =
   'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100'
 
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   const { branding } = useApp()
   return (
     <div className="min-h-full p-4 sm:p-8">
-      <div className="mx-auto max-w-xl">
+      <div className={`mx-auto ${wide ? 'max-w-5xl' : 'max-w-xl'}`}>
         <div className="mb-5 flex justify-center">
           {branding.logo_url
             ? <img src={branding.logo_url} alt={branding.app_name} style={{ height: branding.logo_size || 36 }} className="max-w-[240px] object-contain" />
@@ -36,6 +37,96 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         {children}
         <LegalFooter />
+      </div>
+    </div>
+  )
+}
+
+
+function Avatar({ name, size = 48 }: { name: string; size?: number }) {
+  return (
+    <div className="grid shrink-0 place-items-center rounded-full bg-brand-600 font-bold text-white" style={{ width: size, height: size, fontSize: size * 0.36 }}>
+      {name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()}
+    </div>
+  )
+}
+
+/** Left column, like Calendly: who, what, how long, where. */
+function InfoPanel({ host, event, children }: { host: Host; event: EventInfo; children?: ReactNode }) {
+  return (
+    <aside className="border-b border-slate-100 p-6 lg:border-b-0 lg:border-r lg:p-8">
+      <div className="flex items-center gap-3 lg:block">
+        <Avatar name={host.name} size={48} />
+        <div className="lg:mt-4">
+          <p className="text-sm font-semibold text-ink-soft">{host.name}</p>
+          {host.job_title && <p className="hidden text-xs text-ink-mute lg:block">{host.job_title}</p>}
+        </div>
+      </div>
+      <h1 className="mt-3 text-2xl font-extrabold leading-tight tracking-tight">{event.name}</h1>
+      <div className="mt-3 space-y-2 text-sm font-semibold text-ink-soft">
+        <p className="flex items-center gap-2"><Clock size={16} className="text-brand-600" /> {event.duration_minutes} min</p>
+        <p className="flex items-center gap-2"><Video size={16} className="text-brand-600" /> {event.locations.length === 1 ? event.locations[0].label : 'Online, phone or in person'}</p>
+        {children}
+      </div>
+      {event.description && <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-ink-soft">{event.description}</p>}
+    </aside>
+  )
+}
+
+/** Calendar with the times column that slides in beside it once a date is clicked. */
+function Scheduler({ tz, setTz, byDay, loading, noSlots, dayKey, time, onDay, onTime, onMonth, onNext, nextLabel = 'Next', heading }: {
+  tz: string; setTz: (z: string) => void; byDay: Map<string, string[]>; loading: boolean; noSlots: boolean
+  dayKey?: string; time?: string; onDay: (k: string) => void; onTime: (t: string) => void; onMonth: (d: Date) => void
+  onNext: () => void; nextLabel?: string; heading?: string
+}) {
+  const zones = useMemo(() => timezones(), [])
+  const daySlots = dayKey ? byDay.get(dayKey) ?? [] : []
+  return (
+    <div className="p-6 lg:p-8">
+      <h2 className="mb-4 text-lg font-extrabold">{heading ?? 'Select a date & time'}</h2>
+      <div className={`flex flex-col gap-6 ${dayKey ? 'md:flex-row' : ''}`}>
+        <div className="w-full md:max-w-[360px] md:flex-none">
+          <MiniCalendar
+            value={dayKey ? new Date(Number(dayKey.slice(0, 4)), Number(dayKey.slice(5, 7)) - 1, Number(dayKey.slice(8, 10))) : undefined}
+            isEnabled={(d) => byDay.has(cellKey(d))}
+            onChange={(d) => onDay(cellKey(d))}
+            onMonthChange={onMonth}
+          />
+          {loading && <p className="mt-2 flex items-center justify-center gap-2 text-xs text-ink-soft"><Loader2 size={13} className="animate-spin" /> Loading times...</p>}
+          {!loading && noSlots && <p className="mt-2 text-center text-xs text-ink-soft">No times available this month.</p>}
+          <div className="mt-4">
+            <p className="mb-1 text-xs font-extrabold uppercase tracking-wide text-ink-mute">Time zone</p>
+            <label className="relative flex items-center gap-2 text-sm font-semibold">
+              <Globe size={15} className="text-ink-soft" />
+              <select className="w-full max-w-[280px] cursor-pointer truncate rounded-lg border border-transparent bg-transparent py-1 pr-2 hover:border-slate-200" value={tz} onChange={(e) => setTz(e.target.value)}>
+                {!zones.includes(tz) && <option value={tz}>{tz}</option>}
+                {zones.map((z) => <option key={z} value={z}>{z}</option>)}
+              </select>
+            </label>
+          </div>
+        </div>
+
+        {dayKey && (
+          <div className="min-w-0 md:w-56 md:flex-none">
+            <p className="mb-3 text-sm font-extrabold">{shortDate(daySlots[0] ?? new Date(), tz)}</p>
+            {daySlots.length === 0
+              ? <p className="text-sm text-ink-soft">No times left on this day.</p>
+              : (
+                <div className="grid max-h-[360px] grid-cols-2 gap-2 overflow-y-auto pr-1 md:grid-cols-1">
+                  {daySlots.map((sl) => time === sl ? (
+                    <div key={sl} className="col-span-2 flex gap-2 md:col-span-1">
+                      <span className="flex-1 rounded-xl bg-slate-800 px-2 py-3 text-center text-sm font-bold tabular text-white">{timeLabel(sl, tz)}</span>
+                      <button onClick={onNext} className="flex-1 rounded-xl bg-brand-600 px-2 py-3 text-sm font-bold text-white shadow-brand transition hover:bg-brand-700">{nextLabel}</button>
+                    </div>
+                  ) : (
+                    <button key={sl} onClick={() => onTime(sl)} className="rounded-xl border-2 border-brand-200 bg-white px-2 py-3 text-sm font-bold tabular text-brand-700 transition hover:border-brand-600 hover:bg-brand-50">
+                      {timeLabel(sl, tz)}
+                    </button>
+                  ))}
+                </div>
+              )}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -117,12 +208,12 @@ export function BookingFlow() {
   const [step, setStep] = useState<'pick' | 'details' | 'done'>('pick')
   const [form, setForm] = useState({ name: search.get('name') ?? '', email: search.get('email') ?? '', phone: '', notes: '' })
   const [answers, setAnswers] = useState<Answers>({})
+  const [guests, setGuests] = useState<string[]>([])
+  const [emailsOn, setEmailsOn] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [booking, setBooking] = useState<BookingInfo | null>(null)
   const [token, setToken] = useState('')
-  const zones = useMemo(() => timezones(), [])
-
   useEffect(() => {
     get(`/api/public/u/${hostSlug}/${eventSlug}`)
       .then((r) => {
@@ -156,8 +247,6 @@ export function BookingFlow() {
     return m
   }, [slots, tz])
 
-  const daySlots = dayKey ? byDay.get(dayKey) ?? [] : []
-
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!time) return
@@ -165,11 +254,12 @@ export function BookingFlow() {
     setError('')
     try {
       const r = await post(`/api/public/u/${hostSlug}/${eventSlug}/book`, {
-        start: time, name: form.name, email: form.email, phone: form.phone || null, notes: form.notes || null, timezone: tz, location,
+        start: time, name: form.name, email: form.email, phone: form.phone || null, notes: form.notes || null, timezone: tz, location, guests,
         answers, routing_submission_id: search.get('sub') ? Number(search.get('sub')) : null,
         utm_source: search.get('utm_source'), utm_medium: search.get('utm_medium'), utm_campaign: search.get('utm_campaign'),
       })
       setBooking(r.booking)
+      setEmailsOn(r.emails !== false)
       setToken(r.token)
       setStep('done')
     } catch (err: any) {
@@ -205,7 +295,8 @@ export function BookingFlow() {
           <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-100 text-emerald-600"><Check size={34} strokeWidth={3} /></div>
           <div>
             <h1 className="text-2xl font-extrabold">You're booked!</h1>
-            <p className="text-sm text-ink-soft">A confirmation email is on its way to {booking.invitee_email}.</p>
+            <p className="text-sm text-ink-soft">{emailsOn ? <>A confirmation email is on its way to <b>{booking.invitee_email}</b>.</> : <>Save these details — email confirmations are not enabled for this host yet.</>}</p>
+            {guests.length > 0 && <p className="mt-1 flex items-center justify-center gap-1.5 text-xs text-ink-soft"><Users size={13} /> {guests.length} guest{guests.length > 1 ? 's' : ''} will get the invite by email (view-only).</p>}
           </div>
           <div className="space-y-2 rounded-2xl border border-slate-100 bg-white p-4 text-left shadow-card">
             <p className="font-bold">{booking.event_name} with {booking.host_name}</p>
@@ -225,102 +316,73 @@ export function BookingFlow() {
     )
   }
 
+  const goDay = (k: string) => { setDayKey(k); setTime(undefined) }
+  const endTime = time ? new Date(new Date(time).getTime() + event.duration_minutes * 60000) : null
+
   return (
-    <Shell>
-      <div className="card overflow-hidden">
-        <HostHeader host={host} />
-        <div className="space-y-6 p-6">
-          <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-card">
-            <h2 className="text-lg font-bold">{event.name}</h2>
-            {event.description && <p className="text-sm text-ink-soft">{event.description}</p>}
-            <div className="mt-3 flex gap-5 text-sm font-semibold text-ink-soft">
-              <span className="flex items-center gap-1.5"><Clock size={16} className="text-brand-600" /> {event.duration_minutes} minutes</span>
-              <span className="flex items-center gap-1.5"><Video size={16} className="text-brand-600" /> {event.locations.length === 1 ? event.locations[0].label : 'Online / phone'}</span>
+    <Shell wide>
+      <div className="card overflow-hidden !p-0 lg:grid lg:grid-cols-[300px_1fr]">
+        <InfoPanel host={host} event={event}>
+          {step === 'details' && time && endTime && (
+            <div className="mt-1 space-y-1.5 rounded-xl bg-brand-50 p-3 text-brand-700">
+              <p className="flex items-start gap-2"><CalendarCheck size={16} className="mt-0.5 shrink-0" /> <span>{timeLabel(time, tz)} – {timeLabel(endTime, tz)}, {longDate(time, tz)}</span></p>
+              <p className="flex items-center gap-2"><Globe size={16} className="shrink-0" /> {tz}</p>
             </div>
-          </div>
-
-          {step === 'pick' && (
-            <>
-              {event.locations.length > 1 && (
-                <section>
-                  <StepTitle n={1} title="Choose how to meet" />
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    {event.locations.map((l) => (
-                      <button key={l.value} onClick={() => setLocation(l.value)} className={`relative rounded-2xl border-2 bg-white px-2 py-4 text-sm font-semibold transition ${location === l.value ? 'border-brand-600 bg-brand-50' : 'border-slate-100 hover:border-brand-200'}`}>
-                        {location === l.value && <span className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full bg-brand-600 text-white"><Check size={14} strokeWidth={3} /></span>}
-                        <span className="mb-2 flex justify-center"><ProviderIcon provider={l.value} size={32} /></span>
-                        {l.label}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              <section>
-                <StepTitle n={event.locations.length > 1 ? 2 : 1} title="Select a date" />
-                <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-card">
-                  <MiniCalendar
-                    value={dayKey ? new Date(Number(dayKey.slice(0, 4)), Number(dayKey.slice(5, 7)) - 1, Number(dayKey.slice(8, 10))) : undefined}
-                    isEnabled={(d) => byDay.has(cellKey(d))}
-                    onChange={(d) => { setDayKey(cellKey(d)); setTime(undefined) }}
-                    onMonthChange={setMonth}
-                  />
-                  {loadingSlots && <p className="mt-2 flex items-center justify-center gap-2 text-xs text-ink-soft"><Loader2 size={13} className="animate-spin" /> Loading times...</p>}
-                  {!loadingSlots && month && slots.length === 0 && <p className="mt-2 text-center text-xs text-ink-soft">No times available this month.</p>}
-                </div>
-                <div className="mt-3 flex items-center gap-2 text-sm text-ink-soft">
-                  <Globe size={15} />
-                  <select className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm" value={tz} onChange={(e) => { setTz(e.target.value); setTime(undefined) }}>
-                    {!zones.includes(tz) && <option value={tz}>{tz}</option>}
-                    {zones.map((z) => <option key={z} value={z}>{z}</option>)}
-                  </select>
-                </div>
-              </section>
-
-              {dayKey && (
-                <section>
-                  <StepTitle n={event.locations.length > 1 ? 3 : 2} title={`Select a time · ${shortDate(daySlots[0] ?? new Date(), tz)}`} />
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    {daySlots.map((s) => (
-                      <button key={s} onClick={() => setTime(s)} className={`rounded-xl border px-2 py-3 text-sm font-semibold tabular transition ${time === s ? 'border-brand-600 bg-brand-600 text-white shadow-brand' : 'border-slate-200 bg-white hover:border-brand-300'}`}>
-                        {timeLabel(s, tz)}
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {error && <p className="rounded-xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700">{error}</p>}
-              <button className="btn-primary w-full !py-3.5 text-base" disabled={!time} onClick={() => { setError(''); setStep('details') }}>
-                Continue to Details <ArrowRight size={18} />
-              </button>
-            </>
           )}
+        </InfoPanel>
 
-          {step === 'details' && time && (
-            <form onSubmit={submit} className="space-y-4">
-              <div className="rounded-2xl bg-brand-50 p-4 text-sm font-semibold text-brand-700">
-                {longDate(time, tz)} · {timeLabel(time, tz)} – {timeLabel(new Date(new Date(time).getTime() + event.duration_minutes * 60000), tz)} ({tz})
-              </div>
-              <div><label className="mb-1.5 block text-sm font-semibold">Your name</label>
-                <input className={input} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-              <div><label className="mb-1.5 block text-sm font-semibold">Email</label>
-                <input className={input} type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+        {step === 'pick' && (
+          <div>
+            <Scheduler tz={tz} setTz={(z) => { setTz(z); setTime(undefined) }} byDay={byDay} loading={loadingSlots} noSlots={!!month && slots.length === 0}
+              dayKey={dayKey} time={time} onDay={goDay} onTime={setTime} onMonth={setMonth} onNext={() => { setError(''); setStep('details') }} />
+            {error && <p className="mx-6 mb-6 rounded-xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700 lg:mx-8">{error}</p>}
+          </div>
+        )}
+
+        {step === 'details' && time && (
+          <form onSubmit={submit} className="space-y-4 p-6 lg:p-8">
+            <div className="flex items-center gap-3">
+              <button type="button" onClick={() => setStep('pick')} className="grid h-9 w-9 place-items-center rounded-full border border-slate-200 text-ink-soft hover:bg-slate-50" aria-label="Back"><ArrowLeft size={16} /></button>
+              <h2 className="text-lg font-extrabold">Enter details</h2>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div><label className="mb-1.5 block text-sm font-semibold">Your name *</label>
+                <input className={input} required autoComplete="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+              <div><label className="mb-1.5 block text-sm font-semibold">Email *</label>
+                <input className={input} type="email" required autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
               {event.collect_phone && (
-                <div><label className="mb-1.5 block text-sm font-semibold">Mobile number <span className="font-normal text-ink-mute">(optional, for SMS reminders)</span></label>
+                <div className="sm:col-span-2"><label className="mb-1.5 block text-sm font-semibold">Mobile number <span className="font-normal text-ink-mute">(optional, for SMS reminders)</span></label>
                   <input className={input} type="tel" inputMode="tel" placeholder="+91 98765 43210" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
               )}
               <QuestionInputs questions={event.questions ?? []} answers={answers} onChange={setAnswers} />
-              <div><label className="mb-1.5 block text-sm font-semibold">Anything you'd like us to know? (optional)</label>
-                <textarea className={input} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
-              {error && <p className="rounded-xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700">{error}</p>}
-              <div className="flex gap-3">
-                <button type="button" className="btn-ghost" onClick={() => setStep('pick')}>Back</button>
-                <button className="btn-primary flex-1 !py-3" disabled={busy}>{busy ? <Loader2 size={18} className="animate-spin" /> : 'Confirm booking'}</button>
+            </div>
+            {event.locations.length > 1 && (
+              <div>
+                <label className="mb-1.5 block text-sm font-semibold">How should we meet?</label>
+                <div className="flex flex-wrap gap-2">
+                  {event.locations.map((l) => (
+                    <button type="button" key={l.value} onClick={() => setLocation(l.value)} className={`inline-flex items-center gap-2 rounded-full border-2 px-3.5 py-2 text-sm font-semibold transition ${location === l.value ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white hover:border-brand-200'}`}>
+                      <ProviderIcon provider={l.value} size={18} /> {l.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </form>
-          )}
-        </div>
+            )}
+            <div>
+              <label className="mb-1.5 block text-sm font-semibold">Anything you'd like us to know?</label>
+              <textarea className={input} rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+            </div>
+            <div>
+              <GuestsInput value={guests} onChange={setGuests} ownEmail={form.email} />
+              <p className="mt-1.5 text-xs text-ink-mute">Guests get the invite by email. They can view it, but cannot change or reschedule.</p>
+            </div>
+            {error && <p className="rounded-xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700">{error}</p>}
+            <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
+              <button type="button" className="btn-ghost" onClick={() => setStep('pick')}>Back</button>
+              <button className="btn-primary !px-8 !py-3 sm:ml-auto" disabled={busy}>{busy ? <Loader2 size={18} className="animate-spin" /> : 'Schedule event'}</button>
+            </div>
+          </form>
+        )}
       </div>
     </Shell>
   )
@@ -363,7 +425,7 @@ export function ManageBooking() {
 
   if (moving && !cancelled && upcoming) {
     return (
-      <Shell>
+      <Shell wide>
         <ReschedulePicker uuid={uuid!} token={token} booking={b} onBack={() => setMoving(false)}
           onDone={(nb) => { setB(nb); setMoving(false); setMoved(true); setError('') }} />
       </Shell>
@@ -413,8 +475,6 @@ function ReschedulePicker({ uuid, token, booking, onBack, onDone }: {
   const [time, setTime] = useState<string | undefined>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const zones = useMemo(() => timezones(), [])
-
   useEffect(() => {
     if (!month) return
     const pad = (n: number) => String(n).padStart(2, '0')
@@ -436,8 +496,6 @@ function ReschedulePicker({ uuid, token, booking, onBack, onDone }: {
     })
     return m
   }, [slots, tz])
-  const daySlots = dayKey ? byDay.get(dayKey) ?? [] : []
-
   const confirm = async () => {
     if (!time) return
     setBusy(true)
@@ -454,41 +512,23 @@ function ReschedulePicker({ uuid, token, booking, onBack, onDone }: {
   }
 
   return (
-    <div className="card space-y-5 p-6">
-      <div>
-        <h1 className="text-xl font-extrabold">Pick a new time</h1>
-        <p className="text-sm text-ink-soft">{booking.event_name} with {booking.host_name} · currently {longDate(booking.starts_at, tz)}, {timeLabel(booking.starts_at, tz)}</p>
-      </div>
-      <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-card">
-        <MiniCalendar
-          value={dayKey ? new Date(Number(dayKey.slice(0, 4)), Number(dayKey.slice(5, 7)) - 1, Number(dayKey.slice(8, 10))) : undefined}
-          isEnabled={(d) => byDay.has(cellKey(d))}
-          onChange={(d) => { setDayKey(cellKey(d)); setTime(undefined) }}
-          onMonthChange={setMonth}
-        />
-        {loading && <p className="mt-2 flex items-center justify-center gap-2 text-xs text-ink-soft"><Loader2 size={13} className="animate-spin" /> Loading times...</p>}
-        {!loading && month && slots.length === 0 && <p className="mt-2 text-center text-xs text-ink-soft">No times available this month.</p>}
-      </div>
-      <div className="flex items-center gap-2 text-sm text-ink-soft">
-        <Globe size={15} />
-        <select className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-sm" value={tz} onChange={(e) => { setTz(e.target.value); setTime(undefined) }}>
-          {!zones.includes(tz) && <option value={tz}>{tz}</option>}
-          {zones.map((z) => <option key={z} value={z}>{z}</option>)}
-        </select>
-      </div>
-      {dayKey && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {daySlots.map((s) => (
-            <button key={s} onClick={() => setTime(s)} className={`rounded-xl border px-2 py-3 text-sm font-semibold tabular transition ${time === s ? 'border-brand-600 bg-brand-600 text-white shadow-brand' : 'border-slate-200 bg-white hover:border-brand-300'}`}>
-              {timeLabel(s, tz)}
-            </button>
-          ))}
+    <div className="card overflow-hidden !p-0 lg:grid lg:grid-cols-[300px_1fr]">
+      <aside className="border-b border-slate-100 p-6 lg:border-b-0 lg:border-r lg:p-8">
+        <Avatar name={booking.host_name} size={48} />
+        <p className="mt-3 text-sm font-semibold text-ink-soft">{booking.host_name}</p>
+        <h1 className="mt-1 text-2xl font-extrabold leading-tight">{booking.event_name}</h1>
+        <p className="mt-3 flex items-center gap-2 text-sm font-semibold text-ink-soft"><Clock size={16} className="text-brand-600" /> {booking.duration_minutes} min</p>
+        <div className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-ink-soft">
+          <p className="text-xs font-extrabold uppercase tracking-wide text-ink-mute">Current time</p>
+          <p className="mt-1 font-semibold line-through decoration-slate-300">{longDate(booking.starts_at, tz)}, {timeLabel(booking.starts_at, tz)}</p>
         </div>
-      )}
-      {error && <p className="rounded-xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700">{error}</p>}
-      <div className="flex gap-3">
-        <button className="btn-ghost" onClick={onBack}>Back</button>
-        <button className="btn-primary flex-1" disabled={!time || busy} onClick={confirm}>{busy ? <Loader2 size={16} className="animate-spin" /> : 'Confirm new time'}</button>
+      </aside>
+      <div>
+        <Scheduler tz={tz} setTz={(z) => { setTz(z); setTime(undefined) }} byDay={byDay} loading={loading} noSlots={!!month && slots.length === 0}
+          heading="Pick a new time" dayKey={dayKey} time={time} onDay={(k) => { setDayKey(k); setTime(undefined) }} onTime={setTime} onMonth={setMonth}
+          onNext={confirm} nextLabel={busy ? '...' : 'Confirm'} />
+        {error && <p className="mx-6 mb-4 rounded-xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-700 lg:mx-8">{error}</p>}
+        <div className="px-6 pb-6 lg:px-8"><button className="btn-ghost" onClick={onBack}><ArrowLeft size={15} /> Back</button></div>
       </div>
     </div>
   )

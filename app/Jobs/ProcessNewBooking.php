@@ -47,6 +47,8 @@ class ProcessNewBooking implements ShouldQueue
             }
         }
 
-        $workflows->fire('booking_confirmed', $booking->fresh(['eventType', 'host']));
+        $booking = $booking->fresh(['eventType', 'host']);
+        $workflows->fire('booking_confirmed', $booking);
+        app(\App\Services\GuestNotifier::class)->invite($booking);
     }
 }
