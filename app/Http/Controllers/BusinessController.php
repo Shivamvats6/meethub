@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Setting;
+use App\Support\InvoiceMath;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -14,6 +15,7 @@ class BusinessController extends Controller
     private const KEYS = [
         'business_name', 'business_email', 'business_phone', 'business_address', 'business_tax_id',
         'invoice_prefix', 'default_currency', 'default_tax', 'default_terms', 'payment_instructions',
+        'gst_enabled', 'gst_state', 'gst_default_rate',
     ];
 
     /** @return array<string, string> */
@@ -30,20 +32,25 @@ class BusinessController extends Controller
             'default_tax' => (string) Setting::get('default_tax', '0'),
             'default_terms' => (string) Setting::get('default_terms', 'Payment is due by the due date shown above.'),
             'payment_instructions' => (string) Setting::get('payment_instructions', ''),
+            'gst_enabled' => (string) Setting::get('gst_enabled', '0'),
+            'gst_state' => (string) Setting::get('gst_state', ''),
+            'gst_default_rate' => (string) Setting::get('gst_default_rate', '18'),
         ];
     }
 
     /** The part safe to show on public pages. */
     public static function publicInfo(): array
     {
+        $logo = Setting::get('logo_path');
+
         return array_intersect_key(self::info(), array_flip([
-            'business_name', 'business_email', 'business_phone', 'business_address', 'business_tax_id', 'payment_instructions',
-        ]));
+            'business_name', 'business_email', 'business_phone', 'business_address', 'business_tax_id', 'payment_instructions', 'gst_state',
+        ])) + ['logo_url' => $logo ? asset($logo) : null];
     }
 
     public function show(): JsonResponse
     {
-        return response()->json(['business' => self::info(), 'currencies' => self::CURRENCIES]);
+        return response()->json(['business' => self::info(), 'currencies' => self::CURRENCIES, 'states' => InvoiceMath::STATES]);
     }
 
     public function update(Request $request): JsonResponse
@@ -59,7 +66,14 @@ class BusinessController extends Controller
             'default_tax' => 'required|numeric|min:0|max:100',
             'default_terms' => 'nullable|string|max:1000',
             'payment_instructions' => 'nullable|string|max:1500',
+            'gst_enabled' => 'nullable|in:0,1',
+            'gst_state' => ['nullable', 'string', 'in:'.implode(',', array_keys(InvoiceMath::STATES))],
+            'gst_default_rate' => 'nullable|numeric|min:0|max:100',
         ]);
+
+        if (($data['gst_enabled'] ?? '0') === '1' && empty($data['business_tax_id'])) {
+            return response()->json(['message' => 'Enter your GSTIN in "Tax / GST ID" to turn GST billing on.'], 422);
+        }
 
         foreach (self::KEYS as $k) {
             Setting::put($k, isset($data[$k]) ? (string) $data[$k] : '');

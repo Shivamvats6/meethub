@@ -1,9 +1,13 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
 import { Copy, ExternalLink, FileSignature, Loader2, Plus, Send, Trash2, X } from 'lucide-react'
 import ContractText from '../components/ContractText'
 import { del, get, post, put } from '../lib/api'
 import { useApp } from '../context/AppContext'
 import { Sparkles } from 'lucide-react'
+import ViewToggle from '../components/ViewToggle'
+import { useViewMode } from '../lib/useViewMode'
+import { DateRangeFilter, FilterBar, FilterSelect, SearchBox } from '../components/Filters'
+import { DateRange, emptyRange, inRange } from '../lib/dateRange'
 
 type Row = { id: number; number: string; title: string; status: string; contact_id: number | null; signer_name: string; signer_email: string; sent_at: string | null; viewed_at: string | null; signed_at: string | null; expires_at: string | null; created_at: string; link: string | null }
 type Full = Row & { body: string; declined_at: string | null; decline_reason: string | null; content_hash: string | null; signature_name: string | null; signature_image: string | null; signed_ip: string | null; created_by: string | null }
@@ -36,6 +40,17 @@ export default function Contracts() {
   const [note, setNote] = useState('')
   const [aiOn, setAiOn] = useState(false)
   const [aiBusy, setAiBusy] = useState(false)
+  const [view, setView] = useViewMode('contracts')
+  const [q, setQ] = useState('')
+  const [range, setRange] = useState<DateRange>(emptyRange)
+  const [sort, setSort] = useState('')
+  const tz = user?.timezone || 'UTC'
+  const shown = useMemo(() => {
+    const n = q.trim().toLowerCase()
+    const out = rows.filter((c) => (!n || `${c.title} ${c.number} ${c.signer_name} ${c.signer_email}`.toLowerCase().includes(n)) && (range.preset === 'all' || inRange(c.created_at, range, tz)))
+    const by: Record<string, (a: Row, b: Row) => number> = { oldest: (a, b) => a.id - b.id, title: (a, b) => a.title.localeCompare(b.title), signer: (a, b) => a.signer_name.localeCompare(b.signer_name) }
+    return sort ? [...out].sort(by[sort]) : out
+  }, [rows, q, range, sort, tz])
 
   const load = useCallback(async () => {
     const [c, t] = await Promise.all([get(`/api/contracts?status=${filter}`), get('/api/contract-templates')])
@@ -102,25 +117,51 @@ export default function Contracts() {
       {error && !form && !detail && !tpl && <p className="rounded-xl bg-brand-50 p-3 text-sm text-brand-700">{error}</p>}
 
       {tab === 'contracts' ? (
-        <div className="card space-y-4 p-5">
-          <div className="flex flex-wrap gap-1.5">
-            {['', 'draft', 'sent', 'viewed', 'signed', 'declined', 'void'].map((s) => (
-              <button key={s || 'all'} onClick={() => setFilter(s)} className={`chip capitalize ${filter === s ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>{s || 'All'} {s ? counts[s] ?? 0 : total}</button>
-            ))}
-          </div>
+        <div className="space-y-4">
+          <FilterBar
+            search={<SearchBox value={q} onChange={setQ} placeholder="Search title, number or signer..." />}
+            right={<ViewToggle value={view} onChange={setView} />}
+            activeCount={[filter, sort].filter(Boolean).length + (range.preset !== 'all' ? 1 : 0)} onClear={() => { setFilter(''); setSort(''); setRange(emptyRange) }}
+            shown={shown.length} total={rows.length} noun="contract"
+          >
+            <FilterSelect icon={<FileSignature size={15} />} label="Status" value={filter} onChange={setFilter} options={['draft', 'sent', 'viewed', 'signed', 'declined', 'void'].map((v) => ({ value: v, label: `${v[0].toUpperCase()}${v.slice(1)} (${counts[v] ?? 0})` }))} />
+            <DateRangeFilter value={range} onChange={setRange} presets={['all', 'today', 'this_week', 'this_month', 'last_7', 'last_30', 'custom']} />
+            <FilterSelect label="Sort" value={sort} onChange={setSort} allLabel="Newest first" options={[{ value: 'oldest', label: 'Oldest first' }, { value: 'title', label: 'Title A–Z' }, { value: 'signer', label: 'Signer A–Z' }]} />
+          </FilterBar>
           {loading ? <div className="grid place-items-center p-12 text-ink-soft"><Loader2 className="animate-spin" /></div>
-            : rows.length === 0 ? <p className="p-10 text-center text-sm text-ink-soft">No contracts yet. Click “New contract”.</p> : (
-              <div className="overflow-x-auto">
+            : rows.length === 0 ? <div className="card p-10 text-center text-sm text-ink-soft">No contracts yet. Click “New contract”.</div>
+            : shown.length === 0 ? <div className="card p-10 text-center font-bold">No contracts match these filters</div>
+            : view === 'grid' ? (
+              <div className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {shown.map((c) => (
+                  <article key={c.id} onClick={() => open(c.id)} className="card lift cursor-pointer !p-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-50 text-brand-600"><FileSignature size={19} /></span>
+                      <span className={`chip capitalize ${style[c.status]}`}>{c.status}</span>
+                    </div>
+                    <p className="mt-3 truncate text-base font-extrabold">{c.title}</p>
+                    <p className="text-xs font-semibold text-ink-mute">{c.number}</p>
+                    <p className="mt-3 truncate text-sm font-semibold">{c.signer_name}</p>
+                    <p className="truncate text-xs text-ink-soft">{c.signer_email}</p>
+                    <div className="mt-3 flex justify-between border-t border-slate-100 pt-3 text-xs text-ink-soft">
+                      <span>{c.signed_at ? `Signed ${new Date(c.signed_at).toLocaleDateString()}` : c.sent_at ? `Sent ${new Date(c.sent_at).toLocaleDateString()}` : 'Not sent yet'}</span>
+                      {c.viewed_at && c.status !== 'signed' && <span>Viewed</span>}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <div className="card overflow-x-auto !p-0">
                 <table className="m-cards w-full text-left text-sm md:min-w-[720px]">
-                  <thead className="text-xs uppercase text-ink-mute"><tr><th className="p-2">Contract</th><th className="p-2">Signer</th><th className="p-2">Status</th><th className="p-2">Sent</th><th className="p-2">Signed</th></tr></thead>
+                  <thead className="bg-slate-50/70 text-xs uppercase text-ink-mute"><tr><th className="p-3">Contract</th><th className="p-3">Signer</th><th className="p-3">Status</th><th className="p-3">Sent</th><th className="p-3">Signed</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
-                    {rows.map((c) => (
+                    {shown.map((c) => (
                       <tr key={c.id} className="cursor-pointer hover:bg-slate-50" onClick={() => open(c.id)}>
-                        <td className="p-2"><p className="font-bold">{c.title}</p><p className="text-xs text-ink-mute">{c.number}</p></td>
-                        <td className="p-2"><p className="font-semibold">{c.signer_name}</p><p className="text-xs text-ink-soft">{c.signer_email}</p></td>
-                        <td className="p-2"><span className={`chip capitalize ${style[c.status]}`}>{c.status}</span></td>
-                        <td className="p-2 text-xs text-ink-soft" data-label="Sent">{c.sent_at ? new Date(c.sent_at).toLocaleDateString() : '–'}</td>
-                        <td className="p-2 text-xs text-ink-soft" data-label="Signed">{c.signed_at ? new Date(c.signed_at).toLocaleDateString() : '–'}</td>
+                        <td className="p-3"><p className="font-bold">{c.title}</p><p className="text-xs text-ink-mute">{c.number}</p></td>
+                        <td className="p-3"><p className="font-semibold">{c.signer_name}</p><p className="text-xs text-ink-soft">{c.signer_email}</p></td>
+                        <td className="p-3"><span className={`chip capitalize ${style[c.status]}`}>{c.status}</span></td>
+                        <td className="p-3 text-xs text-ink-soft" data-label="Sent">{c.sent_at ? new Date(c.sent_at).toLocaleDateString() : '–'}</td>
+                        <td className="p-3 text-xs text-ink-soft" data-label="Signed">{c.signed_at ? new Date(c.signed_at).toLocaleDateString() : '–'}</td>
                       </tr>
                     ))}
                   </tbody>

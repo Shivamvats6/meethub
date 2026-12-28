@@ -11,12 +11,12 @@ class Invoice extends Model
 {
     protected $fillable = [
         'token', 'number', 'contact_id', 'created_by', 'client_name', 'client_email', 'client_company', 'client_address',
-        'status', 'currency', 'issue_date', 'due_date', 'items', 'tax_percent', 'discount', 'subtotal', 'tax_amount', 'total',
+        'status', 'currency', 'issue_date', 'due_date', 'items', 'tax_percent', 'discount', 'subtotal', 'tax_amount', 'gst', 'total',
         'notes', 'sent_at', 'viewed_at', 'paid_at',
     ];
 
     protected $casts = [
-        'items' => 'array', 'issue_date' => 'date:Y-m-d', 'due_date' => 'date:Y-m-d',
+        'items' => 'array', 'gst' => 'array', 'issue_date' => 'date:Y-m-d', 'due_date' => 'date:Y-m-d',
         'tax_percent' => 'float', 'discount' => 'float', 'subtotal' => 'float', 'tax_amount' => 'float', 'total' => 'float',
         'sent_at' => 'datetime', 'viewed_at' => 'datetime', 'paid_at' => 'datetime',
     ];

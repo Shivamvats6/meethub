@@ -24,7 +24,9 @@ class InvoiceController extends Controller
         $rows = Invoice::query()->withSum('payments', 'amount')
             ->when($request->query('q'), fn ($q, $s) => $q->where(fn ($w) => $w->where('number', 'like', "%{$s}%")->orWhere('client_name', 'like', "%{$s}%")->orWhere('client_email', 'like', "%{$s}%")))
             ->when($request->query('contact_id'), fn ($q, $id) => $q->where('contact_id', $id))
-            ->orderByDesc('id')->limit(500)->get()
+            ->when($request->query('from'), fn ($q, $d) => $q->whereDate('issue_date', '>=', $d))
+            ->when($request->query('to'), fn ($q, $d) => $q->whereDate('issue_date', '<=', $d))
+            ->orderByDesc('id')->limit(2000)->get()
             ->map(fn (Invoice $i) => $this->present($i));
 
         if ($status) {
@@ -32,6 +34,32 @@ class InvoiceController extends Controller
         }
 
         return response()->json(['invoices' => $rows, 'summary' => $this->summary()]);
+    }
+
+    /** CSV of invoices for the accountant, with GST columns when used. */
+    public function export(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        return response()->streamDownload(function () use ($request) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Number', 'Status', 'Issue date', 'Due date', 'Client', 'Client email', 'Client GSTIN', 'Place of supply', 'Currency', 'Subtotal', 'Discount', 'CGST', 'SGST', 'IGST', 'Tax total', 'Total', 'Paid', 'Balance']);
+
+            Invoice::query()->withSum('payments', 'amount')
+                ->when($request->query('from'), fn ($q, $d) => $q->whereDate('issue_date', '>=', $d))
+                ->when($request->query('to'), fn ($q, $d) => $q->whereDate('issue_date', '<=', $d))
+                ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
+                ->orderBy('id')->chunk(200, function ($rows) use ($out) {
+                    foreach ($rows as $i) {
+                        $g = $i->gst ?? [];
+                        fputcsv($out, array_map(fn ($v) => is_string($v) && $v !== '' && in_array($v[0], ['=', '+', '-', '@'], true) ? "'".$v : $v, [
+                            $i->number, $i->displayStatus(), $i->issue_date->toDateString(), $i->due_date->toDateString(), $i->client_name, $i->client_email,
+                            $g['client_gstin'] ?? '', $g['place_name'] ?? '', $i->currency, $i->subtotal, $i->discount,
+                            $g['cgst'] ?? '', $g['sgst'] ?? '', $g['igst'] ?? '', $i->tax_amount, $i->total, $i->paidAmount(), $i->balance(),
+                        ]));
+                    }
+                });
+
+            fclose($out);
+        }, 'invoices-'.date('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);
     }
 
     public function show(Invoice $invoice): JsonResponse
@@ -201,6 +229,11 @@ class InvoiceController extends Controller
             'items.*.description' => 'nullable|string|max:300',
             'items.*.qty' => 'nullable|numeric|min:0|max:1000000',
             'items.*.price' => 'nullable|numeric|min:0|max:100000000',
+            'items.*.hsn' => 'nullable|string|max:12',
+            'items.*.gst_rate' => 'nullable|numeric|min:0|max:100',
+            'gst_enabled' => 'nullable|boolean',
+            'place_of_supply' => ['nullable', 'string', 'in:'.implode(',', array_keys(InvoiceMath::STATES))],
+            'client_gstin' => ['nullable', 'string', 'max:15', 'regex:/^[0-9A-Za-z]{15}$/'],
             'tax_percent' => 'nullable|numeric|min:0|max:100',
             'discount' => 'nullable|numeric|min:0|max:100000000',
             'notes' => 'nullable|string|max:2000',
@@ -210,7 +243,23 @@ class InvoiceController extends Controller
     /** @return array<string, mixed> */
     private function calc(array $data): array
     {
-        $calc = InvoiceMath::totals($data['items'], (float) ($data['tax_percent'] ?? 0), (float) ($data['discount'] ?? 0));
+        if (! empty($data['gst_enabled'])) {
+            abort_unless(Setting::get('gst_enabled', '0') === '1', 422, 'Turn on GST billing in Business details first.');
+
+            $own = (string) Setting::get('gst_state', '');
+            $pos = (string) ($data['place_of_supply'] ?? '');
+            $mode = $own === '' || $pos === '' ? 'gst' : ($own === $pos ? 'cgst_sgst' : 'igst');
+            $calc = InvoiceMath::totalsGst($data['items'], (float) ($data['discount'] ?? 0), $mode);
+            $calc['gst'] += [
+                'place_of_supply' => $pos ?: null,
+                'place_name' => InvoiceMath::STATES[$pos] ?? null,
+                'client_gstin' => isset($data['client_gstin']) ? strtoupper($data['client_gstin']) : null,
+                'seller_gstin' => (string) Setting::get('business_tax_id', ''),
+            ];
+        } else {
+            $calc = InvoiceMath::totals($data['items'], (float) ($data['tax_percent'] ?? 0), (float) ($data['discount'] ?? 0));
+            $calc['gst'] = null;
+        }
 
         abort_if(count($calc['items']) === 0, 422, 'Add at least one line item.');
 
@@ -230,7 +279,8 @@ class InvoiceController extends Controller
             'issue_date' => Carbon::parse($data['issue_date'])->toDateString(),
             'due_date' => Carbon::parse($data['due_date'])->toDateString(),
             'items' => $calc['items'],
-            'tax_percent' => (float) ($data['tax_percent'] ?? 0),
+            'tax_percent' => $calc['gst'] ? 0.0 : (float) ($data['tax_percent'] ?? 0),
+            'gst' => $calc['gst'],
             'discount' => $calc['discount'],
             'subtotal' => $calc['subtotal'],
             'tax_amount' => $calc['tax'],
@@ -319,6 +369,7 @@ class InvoiceController extends Controller
                 'discount' => $i->discount,
                 'subtotal' => $i->subtotal,
                 'tax_amount' => $i->tax_amount,
+                'gst' => $i->gst,
                 'notes' => $i->notes,
                 'viewed_at' => $i->viewed_at?->toIso8601String(),
                 'paid_at' => $i->paid_at?->toIso8601String(),

@@ -145,10 +145,13 @@ Route::prefix('{tenant}')
 
             // Each user manages their own scheduling setup
             Route::get('/dashboard', [DashboardController::class, 'index']);
+            Route::get('/analytics/export', [AnalyticsController::class, 'export']);
             Route::get('/analytics', [AnalyticsController::class, 'index']);
             Route::get('/calendar', [CalendarController::class, 'index']);
 
             Route::get('/contacts/export', [ContactController::class, 'export']);
+            Route::post('/contacts/import', [ContactController::class, 'import'])->middleware('throttle:10,1');
+            Route::post('/contacts/bulk', [ContactController::class, 'bulk']);
             Route::get('/contacts', [ContactController::class, 'index']);
             Route::post('/contacts', [ContactController::class, 'store']);
             Route::get('/contacts/{contact}', [ContactController::class, 'show']);
@@ -169,6 +172,7 @@ Route::prefix('{tenant}')
             Route::post('/contracts/{contract}/void', [ContractController::class, 'void']);
             Route::delete('/contracts/{contract}', [ContractController::class, 'destroy']);
 
+            Route::get('/invoices/export', [InvoiceController::class, 'export']);
             Route::get('/invoices', [InvoiceController::class, 'index']);
             Route::post('/invoices', [InvoiceController::class, 'store']);
             Route::get('/invoices/{invoice}', [InvoiceController::class, 'show']);

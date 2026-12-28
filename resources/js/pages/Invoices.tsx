@@ -1,16 +1,22 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
-import { Building2, Copy, ExternalLink, Loader2, Plus, Send, Trash2, X } from 'lucide-react'
+import { Building2, CalendarDays, Copy, Download, ExternalLink, FileText, Loader2, Percent, Plus, Send, Trash2, Wallet, X } from 'lucide-react'
 import { del, get, post, put } from '../lib/api'
 import { useApp } from '../context/AppContext'
 import { addDaysPlain, money, plainDate, todayPlain } from '../lib/format'
+import { withBase } from '../lib/sp'
+import ViewToggle from '../components/ViewToggle'
+import { useViewMode } from '../lib/useViewMode'
+import { DateRangeFilter, FilterBar, FilterSelect, SearchBox } from '../components/Filters'
+import { DateRange, emptyRange, rangeKeys } from '../lib/dateRange'
 
-type Item = { description: string; qty: number | string; price: number | string }
+type Item = { description: string; hsn?: string; gst_rate?: number | string; qty: number | string; price: number | string }
+type Gst = { enabled: boolean; mode: 'cgst_sgst' | 'igst' | 'gst'; breakup: { rate: number; taxable: number; tax: number }[]; cgst: number; sgst: number; igst: number; place_of_supply?: string | null; place_name?: string | null; client_gstin?: string | null }
 type Row = { id: number; number: string; status: string; raw_status: string; client_name: string; client_email: string; currency: string; issue_date: string; due_date: string; total: number; paid: number; balance: number; link: string | null; contact_id: number | null }
-type Full = Row & { client_company: string | null; client_address: string | null; items: Item[]; tax_percent: number; discount: number; subtotal: number; tax_amount: number; notes: string | null; payments: { id: number; amount: number; paid_on: string; method: string | null; note: string | null }[] }
+type Full = Row & { client_company: string | null; client_address: string | null; items: Item[]; tax_percent: number; discount: number; subtotal: number; tax_amount: number; gst: Gst | null; notes: string | null; payments: { id: number; amount: number; paid_on: string; method: string | null; note: string | null }[] }
 type Summary = { currency: string; outstanding: number; overdue: number; paid_this_month: number }
 type Biz = Record<string, string>
 type ContactLite = { id: number; name: string; email: string; company: string | null }
-type FormState = { id?: number; contact_id: string; client_name: string; client_email: string; client_company: string; client_address: string; currency: string; issue_date: string; due_date: string; items: Item[]; tax_percent: string; discount: string; notes: string }
+type FormState = { id?: number; contact_id: string; client_name: string; client_email: string; client_company: string; client_address: string; currency: string; issue_date: string; due_date: string; items: Item[]; tax_percent: string; discount: string; notes: string; gst: boolean; place_of_supply: string; client_gstin: string }
 
 const input = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100'
 const style: Record<string, string> = { draft: 'bg-slate-100 text-slate-700', sent: 'bg-sky-50 text-sky-700', paid: 'bg-emerald-50 text-emerald-700', overdue: 'bg-brand-50 text-brand-700', void: 'bg-slate-100 text-slate-500' }
@@ -22,6 +28,24 @@ function calc(items: Item[], taxPct: number, discount: number) {
   const tax = Math.round(((sub - disc) * Math.max(0, Math.min(100, taxPct))) / 100)
   return { subtotal: sub / 100, discount: disc / 100, tax: tax / 100, total: (sub - disc + tax) / 100 }
 }
+
+// Same GST maths as the server (per-line rate, discount shared in proportion, whole cents).
+function calcGst(items: Item[], discount: number, mode: 'cgst_sgst' | 'igst' | 'gst') {
+  const lines = items.map((it) => Math.round(Math.max(0, Number(it.qty) || 0) * Math.round(Math.max(0, Number(it.price) || 0) * 100)))
+  const sub = lines.reduce((a, b) => a + b, 0)
+  const disc = Math.min(sub, Math.round(Math.max(0, discount) * 100))
+  let left = disc, tax = 0
+  const last = lines.length - 1
+  lines.forEach((l, k) => {
+    const share = Math.min(k === last ? left : sub > 0 ? Math.round((disc * l) / sub) : 0, l, left)
+    left -= share
+    tax += Math.round(((l - share) * Math.max(0, Math.min(100, Number(items[k].gst_rate) || 0))) / 100)
+  })
+  const half = mode === 'cgst_sgst' ? Math.floor(tax / 2) : 0
+  return { subtotal: sub / 100, discount: disc / 100, tax: tax / 100, total: (sub - disc + tax) / 100, cgst: half / 100, sgst: (mode === 'cgst_sgst' ? tax - half : 0) / 100, igst: (mode === 'igst' ? tax : 0) / 100 }
+}
+
+const GST_RATES = ['0', '0.25', '3', '5', '12', '18', '28']
 
 export default function Invoices() {
   const { user } = useApp()
@@ -41,16 +65,22 @@ export default function Invoices() {
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [states, setStates] = useState<Record<string, string>>({})
+  const [view, setView] = useViewMode('invoices')
+  const [range, setRange] = useState<DateRange>(emptyRange)
+  const [fCur, setFCur] = useState('')
+  const [sort, setSort] = useState('')
 
   const load = useCallback(async () => {
-    const r = await get(`/api/invoices?status=${filter}&q=${encodeURIComponent(q)}`)
+    const k = rangeKeys(range, user?.timezone || 'UTC')
+    const r = await get(`/api/invoices?status=${filter}&q=${encodeURIComponent(q)}${k ? `&from=${k[0]}&to=${k[1]}` : ''}`)
     setRows(r.invoices); setSummary(r.summary); setLoading(false)
-  }, [filter, q])
+  }, [filter, q, range, user?.timezone])
 
   useEffect(() => { const t = setTimeout(() => { load().catch(() => setLoading(false)) }, 250); return () => clearTimeout(t) }, [load])
   useEffect(() => {
     get('/api/contacts').then((r) => setContacts(r.contacts)).catch(() => {})
-    get('/api/business').then((r) => { setBiz(r.business); setCurrencies(r.currencies) }).catch(() => {})
+    get('/api/business').then((r) => { setBiz(r.business); setCurrencies(r.currencies); setStates(r.states ?? {}) }).catch(() => {})
   }, [])
 
   const open = async (id: number) => {
@@ -62,21 +92,28 @@ export default function Invoices() {
   const startNew = () => {
     setError('')
     const t = todayPlain()
-    setForm({ contact_id: '', client_name: '', client_email: '', client_company: '', client_address: '', currency: biz?.default_currency ?? 'USD', issue_date: t, due_date: addDaysPlain(t, 14), items: [{ description: '', qty: 1, price: '' }], tax_percent: biz?.default_tax ?? '0', discount: '0', notes: '' })
+    const rate = biz?.gst_default_rate ?? '18'
+    setForm({ contact_id: '', client_name: '', client_email: '', client_company: '', client_address: '', currency: biz?.default_currency ?? 'USD', issue_date: t, due_date: addDaysPlain(t, 14), items: [{ description: '', hsn: '', gst_rate: rate, qty: 1, price: '' }], tax_percent: biz?.default_tax ?? '0', discount: '0', notes: '', gst: gstOn, place_of_supply: biz?.gst_state ?? '', client_gstin: '' })
   }
-  const startEdit = (i: Full) => setForm({ id: i.id, contact_id: i.contact_id ? String(i.contact_id) : '', client_name: i.client_name, client_email: i.client_email, client_company: i.client_company ?? '', client_address: i.client_address ?? '', currency: i.currency, issue_date: i.issue_date, due_date: i.due_date, items: i.items.length ? i.items : [{ description: '', qty: 1, price: '' }], tax_percent: String(i.tax_percent), discount: String(i.discount), notes: i.notes ?? '' })
+  const startEdit = (i: Full) => setForm({ id: i.id, contact_id: i.contact_id ? String(i.contact_id) : '', client_name: i.client_name, client_email: i.client_email, client_company: i.client_company ?? '', client_address: i.client_address ?? '', currency: i.currency, issue_date: i.issue_date, due_date: i.due_date, items: i.items.length ? i.items : [{ description: '', qty: 1, price: '' }], tax_percent: String(i.tax_percent), discount: String(i.discount), notes: i.notes ?? '', gst: !!i.gst, place_of_supply: i.gst?.place_of_supply ?? '', client_gstin: i.gst?.client_gstin ?? '' })
 
   const pickContact = (id: string) => {
     const c = contacts.find((x) => String(x.id) === id)
     setForm((f) => f && { ...f, contact_id: id, client_name: c ? c.name : f.client_name, client_email: c ? c.email : f.client_email, client_company: c?.company ?? f.client_company })
   }
 
-  const totals = useMemo(() => form ? calc(form.items, Number(form.tax_percent) || 0, Number(form.discount) || 0) : null, [form])
+  const gstOn = biz?.gst_enabled === '1'
+  const modeOf = (f: FormState): 'cgst_sgst' | 'igst' | 'gst' => !biz?.gst_state || !f.place_of_supply ? 'gst' : biz.gst_state === f.place_of_supply ? 'cgst_sgst' : 'igst'
+  const totals = useMemo(() => {
+    if (!form) return null
+    if (form.gst) return calcGst(form.items, Number(form.discount) || 0, modeOf(form))
+    return { ...calc(form.items, Number(form.tax_percent) || 0, Number(form.discount) || 0), cgst: 0, sgst: 0, igst: 0 }
+  }, [form, biz]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async (e: FormEvent) => {
     e.preventDefault(); if (!form) return
     setBusy(true); setError('')
-    const body = { ...form, contact_id: form.contact_id || null, tax_percent: Number(form.tax_percent) || 0, discount: Number(form.discount) || 0, items: form.items.map((i) => ({ description: i.description, qty: Number(i.qty) || 0, price: Number(i.price) || 0 })) }
+    const body = { ...form, contact_id: form.contact_id || null, gst_enabled: form.gst, place_of_supply: form.gst ? form.place_of_supply || null : null, client_gstin: form.gst ? form.client_gstin || null : null, tax_percent: form.gst ? 0 : Number(form.tax_percent) || 0, discount: Number(form.discount) || 0, items: form.items.map((i) => ({ description: i.description, hsn: form.gst ? i.hsn || '' : '', gst_rate: form.gst ? Number(i.gst_rate) || 0 : 0, qty: Number(i.qty) || 0, price: Number(i.price) || 0 })) }
     try {
       const r = form.id ? await put(`/api/invoices/${form.id}`, body) : await post('/api/invoices', body)
       setForm(null); await load(); setDetail(r.invoice); setPay({ amount: r.invoice.balance > 0 ? String(r.invoice.balance) : '', paid_on: todayPlain(), method: '', note: '' })
@@ -98,6 +135,12 @@ export default function Invoices() {
     try { const r = await put('/api/business', bizForm); setBiz(r.business); setBizForm(null) } catch (err: any) { setError(err.message) }
   }
 
+  const shownRows = useMemo(() => {
+    const out = rows.filter((r) => !fCur || r.currency === fCur)
+    const by: Record<string, (a: Row, b: Row) => number> = { oldest: (a, b) => a.id - b.id, amount: (a, b) => b.total - a.total, due: (a, b) => a.due_date.localeCompare(b.due_date), client: (a, b) => a.client_name.localeCompare(b.client_name) }
+    return sort ? [...out].sort(by[sort]) : out
+  }, [rows, fCur, sort])
+
   const setItem = (idx: number, patch: Partial<Item>) => setForm((f) => f && { ...f, items: f.items.map((it, k) => (k === idx ? { ...it, ...patch } : it)) })
 
   return (
@@ -108,6 +151,7 @@ export default function Invoices() {
           <p className="text-sm text-ink-soft">Create, email and track invoices. Record payments as they come in.</p>
         </div>
         <div className="flex gap-2">
+          <a className="btn-ghost" href={withBase(`/api/invoices/export?status=${filter}${(() => { const k = rangeKeys(range, user?.timezone || 'UTC'); return k ? `&from=${k[0]}&to=${k[1]}` : '' })()}`)}><Download size={16} /> Export CSV</a>
           {admin && <button className="btn-ghost" onClick={() => biz && setBizForm({ ...biz })}><Building2 size={16} /> Business details</button>}
           <button className="btn-primary" onClick={startNew}><Plus size={16} /> New invoice</button>
         </div>
@@ -124,34 +168,59 @@ export default function Invoices() {
         </div>
       )}
 
-      <div className="card space-y-4 p-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <input className={`${input} max-w-xs`} placeholder="Search number, client or email" value={q} onChange={(e) => setQ(e.target.value)} />
-          <div className="flex flex-wrap gap-1.5">
-            {['', 'draft', 'sent', 'overdue', 'paid', 'void'].map((s) => <button key={s || 'all'} onClick={() => setFilter(s)} className={`chip capitalize ${filter === s ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>{s || 'All'}</button>)}
+      <FilterBar
+        search={<SearchBox value={q} onChange={setQ} placeholder="Search number, client or email..." />}
+        right={<ViewToggle value={view} onChange={setView} />}
+        activeCount={[filter, fCur, sort].filter(Boolean).length + (range.preset !== 'all' ? 1 : 0)} onClear={() => { setFilter(''); setFCur(''); setSort(''); setRange(emptyRange) }}
+        shown={shownRows.length} total={rows.length} noun="invoice"
+      >
+        <FilterSelect icon={<FileText size={15} />} label="Status" value={filter} onChange={setFilter} options={['draft', 'sent', 'overdue', 'paid', 'void'].map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) }))} />
+        <DateRangeFilter value={range} onChange={setRange} presets={['all', 'today', 'this_week', 'this_month', 'last_7', 'last_30', 'custom']} />
+        <FilterSelect icon={<Wallet size={15} />} label="Currency" value={fCur} onChange={setFCur} options={Array.from(new Set(rows.map((r) => r.currency))).map((v) => ({ value: v, label: v }))} />
+        <FilterSelect label="Sort" value={sort} onChange={setSort} allLabel="Newest first" options={[{ value: 'oldest', label: 'Oldest first' }, { value: 'amount', label: 'Highest amount' }, { value: 'due', label: 'Due date' }, { value: 'client', label: 'Client A–Z' }]} />
+      </FilterBar>
+
+      {loading ? <div className="grid place-items-center p-12 text-ink-soft"><Loader2 className="animate-spin" /></div>
+        : rows.length === 0 ? <div className="card p-10 text-center"><p className="font-bold">No invoices here yet</p><p className="mb-4 text-sm text-ink-soft">Create one, or change the filters.</p><button className="btn-primary" onClick={startNew}><Plus size={16} /> New invoice</button></div>
+        : view === 'grid' ? (
+          <div className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {shownRows.map((i) => (
+              <article key={i.id} onClick={() => open(i.id)} className="card lift cursor-pointer overflow-hidden !p-0">
+                <div className={`h-1.5 ${i.status === 'paid' ? 'bg-emerald-500' : i.status === 'overdue' ? 'bg-brand-600' : i.status === 'sent' ? 'bg-sky-500' : 'bg-slate-300'}`} />
+                <div className="p-5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0"><p className="text-xs font-bold tracking-wide text-ink-mute">{i.number}</p><p className="truncate text-base font-extrabold">{i.client_name}</p><p className="truncate text-xs text-ink-soft">{i.client_email}</p></div>
+                    <span className={`chip capitalize ${style[i.status]}`}>{i.status}</span>
+                  </div>
+                  <p className="mt-4 text-2xl font-extrabold tabular">{money(i.total, i.currency)}</p>
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-ink-soft">
+                    <span className="inline-flex items-center gap-1"><CalendarDays size={13} /> Due {plainDate(i.due_date)}</span>
+                    <span className="font-bold text-ink">{i.raw_status === 'void' ? 'Void' : i.balance > 0 ? `${money(i.balance, i.currency)} left` : 'Settled'}</span>
+                  </div>
+                </div>
+              </article>
+            ))}
           </div>
-        </div>
-        {loading ? <div className="grid place-items-center p-12 text-ink-soft"><Loader2 className="animate-spin" /></div>
-          : rows.length === 0 ? <p className="p-10 text-center text-sm text-ink-soft">No invoices here yet.</p> : (
-            <div className="overflow-x-auto">
-              <table className="m-cards w-full text-left text-sm md:min-w-[720px]">
-                <thead className="text-xs uppercase text-ink-mute"><tr><th className="p-2">Invoice</th><th className="p-2">Client</th><th className="p-2">Status</th><th className="p-2">Due</th><th className="p-2 text-right">Total</th><th className="p-2 text-right">Balance</th></tr></thead>
-                <tbody className="divide-y divide-slate-100">
-                  {rows.map((i) => (
-                    <tr key={i.id} className="cursor-pointer hover:bg-slate-50" onClick={() => open(i.id)}>
-                      <td className="p-2 font-bold">{i.number}</td>
-                      <td className="p-2"><p className="font-semibold">{i.client_name}</p><p className="text-xs text-ink-soft">{i.client_email}</p></td>
-                      <td className="p-2"><span className={`chip capitalize ${style[i.status]}`}>{i.status}</span></td>
-                      <td className="p-2 text-xs text-ink-soft" data-label="Due">{plainDate(i.due_date)}</td>
-                      <td className="p-2 text-right tabular" data-label="Total">{money(i.total, i.currency)}</td>
-                      <td className="p-2 text-right font-semibold tabular" data-label="Balance">{money(i.raw_status === 'void' ? 0 : i.balance, i.currency)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-      </div>
+        ) : (
+          <div className="card overflow-x-auto !p-0">
+            <table className="m-cards w-full text-left text-sm md:min-w-[720px]">
+              <thead className="bg-slate-50/70 text-xs uppercase text-ink-mute"><tr><th className="p-3">Invoice</th><th className="p-3">Client</th><th className="p-3">Status</th><th className="p-3">Issued</th><th className="p-3">Due</th><th className="p-3 text-right">Total</th><th className="p-3 text-right">Balance</th></tr></thead>
+              <tbody className="divide-y divide-slate-100">
+                {shownRows.map((i) => (
+                  <tr key={i.id} className="cursor-pointer hover:bg-slate-50" onClick={() => open(i.id)}>
+                    <td className="p-3 font-bold">{i.number}</td>
+                    <td className="p-3"><p className="font-semibold">{i.client_name}</p><p className="text-xs text-ink-soft">{i.client_email}</p></td>
+                    <td className="p-3"><span className={`chip capitalize ${style[i.status]}`}>{i.status}</span></td>
+                    <td className="p-3 text-xs text-ink-soft" data-label="Issued">{plainDate(i.issue_date)}</td>
+                    <td className="p-3 text-xs text-ink-soft" data-label="Due">{plainDate(i.due_date)}</td>
+                    <td className="p-3 text-right tabular" data-label="Total">{money(i.total, i.currency)}</td>
+                    <td className="p-3 text-right font-semibold tabular" data-label="Balance">{money(i.raw_status === 'void' ? 0 : i.balance, i.currency)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
       {/* Detail drawer */}
       {detail && !form && (
@@ -176,13 +245,17 @@ export default function Invoices() {
             </div>
 
             <table className="mb-3 w-full text-sm">
-              <thead className="border-b border-slate-200 text-left text-xs uppercase text-ink-mute"><tr><th className="py-1.5">Item</th><th className="text-right">Qty</th><th className="text-right">Price</th></tr></thead>
-              <tbody className="divide-y divide-slate-100">{detail.items.map((it, k) => <tr key={k}><td className="py-1.5">{it.description}</td><td className="text-right tabular">{it.qty}</td><td className="text-right tabular">{money(Number(it.price), detail.currency)}</td></tr>)}</tbody>
+              <thead className="border-b border-slate-200 text-left text-xs uppercase text-ink-mute"><tr><th className="py-1.5">Item</th>{detail.gst && <th>HSN</th>}<th className="text-right">Qty</th><th className="text-right">Price</th></tr></thead>
+              <tbody className="divide-y divide-slate-100">{detail.items.map((it, k) => <tr key={k}><td className="py-1.5">{it.description}</td>{detail.gst && <td className="tabular text-ink-soft">{it.hsn || '–'}</td>}<td className="text-right tabular">{it.qty}</td><td className="text-right tabular">{money(Number(it.price), detail.currency)}</td></tr>)}</tbody>
             </table>
             <div className="mb-5 ml-auto w-56 space-y-1 text-sm">
               <div className="flex justify-between"><span className="text-ink-soft">Subtotal</span><span className="tabular">{money(detail.subtotal, detail.currency)}</span></div>
               {detail.discount > 0 && <div className="flex justify-between"><span className="text-ink-soft">Discount</span><span className="tabular">−{money(detail.discount, detail.currency)}</span></div>}
-              {detail.tax_percent > 0 && <div className="flex justify-between"><span className="text-ink-soft">Tax {detail.tax_percent}%</span><span className="tabular">{money(detail.tax_amount, detail.currency)}</span></div>}
+              {detail.gst ? (<>
+                {detail.gst.mode === 'cgst_sgst' && <><div className="flex justify-between"><span className="text-ink-soft">CGST</span><span className="tabular">{money(detail.gst.cgst, detail.currency)}</span></div><div className="flex justify-between"><span className="text-ink-soft">SGST</span><span className="tabular">{money(detail.gst.sgst, detail.currency)}</span></div></>}
+                {detail.gst.mode === 'igst' && <div className="flex justify-between"><span className="text-ink-soft">IGST</span><span className="tabular">{money(detail.gst.igst, detail.currency)}</span></div>}
+                {detail.gst.mode === 'gst' && <div className="flex justify-between"><span className="text-ink-soft">GST</span><span className="tabular">{money(detail.tax_amount, detail.currency)}</span></div>}
+              </>) : detail.tax_percent > 0 && <div className="flex justify-between"><span className="text-ink-soft">Tax {detail.tax_percent}%</span><span className="tabular">{money(detail.tax_amount, detail.currency)}</span></div>}
               <div className="flex justify-between border-t border-slate-200 pt-1 font-extrabold"><span>Total</span><span className="tabular">{money(detail.total, detail.currency)}</span></div>
               <div className="flex justify-between text-emerald-700"><span>Paid</span><span className="tabular">{money(detail.paid, detail.currency)}</span></div>
               <div className="flex justify-between font-bold"><span>Balance</span><span className="tabular">{money(detail.balance, detail.currency)}</span></div>
@@ -233,27 +306,63 @@ export default function Invoices() {
 
             <div>
               <p className="mb-1 text-sm font-semibold">Items</p>
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {form.items.map((it, k) => (
-                  <div key={k} className="grid grid-cols-[1fr_70px_100px_90px_28px] items-center gap-2">
-                    <input className={input} placeholder="Description" value={it.description} onChange={(e) => setItem(k, { description: e.target.value })} />
-                    <input className={input} type="number" min="0" step="any" placeholder="Qty" value={it.qty} onChange={(e) => setItem(k, { qty: e.target.value })} />
-                    <input className={input} type="number" min="0" step="0.01" placeholder="Price" value={it.price} onChange={(e) => setItem(k, { price: e.target.value })} />
-                    <span className="text-right text-sm font-semibold tabular">{money(calc([it], 0, 0).total, form.currency)}</span>
-                    <button type="button" aria-label="Remove line" disabled={form.items.length === 1} onClick={() => setForm({ ...form, items: form.items.filter((_, j) => j !== k) })}><X size={16} className="text-ink-mute" /></button>
+                  <div key={k} className="rounded-xl border border-slate-200 p-3">
+                    <div className="flex items-start gap-2">
+                      <input className={input} placeholder="Item or service description" value={it.description} onChange={(e) => setItem(k, { description: e.target.value })} />
+                      <button type="button" aria-label="Remove line" disabled={form.items.length === 1} onClick={() => setForm({ ...form, items: form.items.filter((_, j) => j !== k) })} className="mt-2.5 shrink-0"><X size={16} className="text-ink-mute" /></button>
+                    </div>
+                    <div className={`mt-2 grid gap-2 ${form.gst ? 'grid-cols-2 sm:grid-cols-[1fr_72px_1fr_96px_1fr]' : 'grid-cols-3 sm:grid-cols-[72px_1fr_1fr]'}`}>
+                      {form.gst && <input className={input} placeholder="HSN / SAC" inputMode="numeric" maxLength={8} value={it.hsn ?? ''} onChange={(e) => setItem(k, { hsn: e.target.value.replace(/[^0-9A-Za-z]/g, '') })} />}
+                      <input className={input} type="number" min="0" step="any" placeholder="Qty" aria-label="Quantity" value={it.qty} onChange={(e) => setItem(k, { qty: e.target.value })} />
+                      <input className={input} type="number" min="0" step="0.01" placeholder="Price" aria-label="Price" value={it.price} onChange={(e) => setItem(k, { price: e.target.value })} />
+                      {form.gst && (
+                        <select className={input} aria-label="GST rate" value={GST_RATES.includes(String(it.gst_rate)) ? String(it.gst_rate) : String(it.gst_rate ?? '18')} onChange={(e) => setItem(k, { gst_rate: e.target.value })}>
+                          {!GST_RATES.includes(String(it.gst_rate ?? '18')) && <option value={String(it.gst_rate)}>{it.gst_rate}%</option>}
+                          {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
+                        </select>
+                      )}
+                      <span className={`self-center text-right text-sm font-bold tabular ${form.gst ? 'col-span-2 sm:col-span-1' : 'col-span-3 sm:col-span-1'}`}>{money(calc([it], 0, 0).total, form.currency)}</span>
+                    </div>
                   </div>
                 ))}
               </div>
-              <button type="button" className="mt-2 text-sm font-semibold text-brand-600" onClick={() => setForm({ ...form, items: [...form.items, { description: '', qty: 1, price: '' }] })}>+ Add line</button>
+              <button type="button" className="mt-2 text-sm font-semibold text-brand-600" onClick={() => setForm({ ...form, items: [...form.items, { description: '', hsn: '', gst_rate: biz?.gst_default_rate ?? '18', qty: 1, price: '' }] })}>+ Add line</button>
             </div>
+
+            {gstOn && (
+              <div className={`rounded-2xl border-2 p-4 transition ${form.gst ? 'border-brand-200 bg-brand-50/40' : 'border-slate-200'}`}>
+                <label className="flex cursor-pointer items-center justify-between gap-3">
+                  <span><span className="flex items-center gap-2 text-sm font-extrabold"><Percent size={15} className="text-brand-600" /> GST tax invoice</span><span className="text-xs text-ink-soft">Adds HSN/SAC, per-item GST and CGST / SGST / IGST on the bill. Optional.</span></span>
+                  <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand-600" checked={form.gst} onChange={(e) => setForm({ ...form, gst: e.target.checked })} />
+                </label>
+                {form.gst && (
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label className="text-sm font-semibold">Place of supply
+                      <select className={`${input} mt-1`} value={form.place_of_supply} onChange={(e) => setForm({ ...form, place_of_supply: e.target.value })}>
+                        <option value="">Not specified (single GST line)</option>
+                        {Object.entries(states).map(([c, n]) => <option key={c} value={c}>{c} · {n}</option>)}
+                      </select></label>
+                    <label className="text-sm font-semibold">Client GSTIN (optional)
+                      <input className={`${input} mt-1 uppercase tracking-wide`} maxLength={15} placeholder="22AAAAA0000A1Z5" value={form.client_gstin} onChange={(e) => setForm({ ...form, client_gstin: e.target.value.toUpperCase() })} /></label>
+                    <p className="text-xs text-ink-soft sm:col-span-2">{modeOf(form) === 'cgst_sgst' ? 'Same state as you: tax is split into CGST + SGST.' : modeOf(form) === 'igst' ? 'Different state: IGST is charged.' : 'Pick the place of supply to split the tax into CGST/SGST or IGST.'}</p>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div className="grid gap-3 sm:grid-cols-[1fr_220px]">
               <label className="text-sm font-semibold">Notes (shown on the invoice)<textarea rows={4} className={`${input} mt-1`} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
               <div className="space-y-2 text-sm">
                 <label className="block font-semibold">Discount<input type="number" min="0" step="0.01" className={`${input} mt-1`} value={form.discount} onChange={(e) => setForm({ ...form, discount: e.target.value })} /></label>
-                <label className="block font-semibold">Tax %<input type="number" min="0" max="100" step="0.01" className={`${input} mt-1`} value={form.tax_percent} onChange={(e) => setForm({ ...form, tax_percent: e.target.value })} /></label>
+                {!form.gst && <label className="block font-semibold">Tax %<input type="number" min="0" max="100" step="0.01" className={`${input} mt-1`} value={form.tax_percent} onChange={(e) => setForm({ ...form, tax_percent: e.target.value })} /></label>}
                 <div className="flex justify-between"><span className="text-ink-soft">Subtotal</span><span className="tabular">{money(totals.subtotal, form.currency)}</span></div>
-                <div className="flex justify-between"><span className="text-ink-soft">Tax</span><span className="tabular">{money(totals.tax, form.currency)}</span></div>
+                {form.gst && modeOf(form) === 'cgst_sgst' ? <>
+                  <div className="flex justify-between"><span className="text-ink-soft">CGST</span><span className="tabular">{money(totals.cgst, form.currency)}</span></div>
+                  <div className="flex justify-between"><span className="text-ink-soft">SGST</span><span className="tabular">{money(totals.sgst, form.currency)}</span></div></>
+                  : form.gst && modeOf(form) === 'igst' ? <div className="flex justify-between"><span className="text-ink-soft">IGST</span><span className="tabular">{money(totals.igst, form.currency)}</span></div>
+                  : <div className="flex justify-between"><span className="text-ink-soft">{form.gst ? 'GST' : 'Tax'}</span><span className="tabular">{money(totals.tax, form.currency)}</span></div>}
                 <div className="flex justify-between border-t border-slate-200 pt-1 text-base font-extrabold"><span>Total</span><span className="tabular">{money(totals.total, form.currency)}</span></div>
               </div>
             </div>
@@ -278,6 +387,22 @@ export default function Invoices() {
               <label className="text-sm font-semibold">Currency<select className={`${input} mt-1`} value={bizForm.default_currency} onChange={(e) => setBizForm({ ...bizForm, default_currency: e.target.value })}>{currencies.map((c) => <option key={c}>{c}</option>)}</select></label>
               <label className="text-sm font-semibold">Default tax %<input type="number" min="0" max="100" step="0.01" className={`${input} mt-1`} value={bizForm.default_tax ?? '0'} onChange={(e) => setBizForm({ ...bizForm, default_tax: e.target.value })} /></label>
             </div>
+            <div className={`rounded-2xl border-2 p-4 ${bizForm.gst_enabled === '1' ? 'border-brand-200 bg-brand-50/40' : 'border-slate-200'}`}>
+              <label className="flex cursor-pointer items-center justify-between gap-3">
+                <span><span className="flex items-center gap-2 text-sm font-extrabold"><Percent size={15} className="text-brand-600" /> GST billing</span><span className="text-xs text-ink-soft">Lets you make GST tax invoices with HSN/SAC. Off by default, and each invoice can still be a plain one.</span></span>
+                <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand-600" checked={bizForm.gst_enabled === '1'} onChange={(e) => setBizForm({ ...bizForm, gst_enabled: e.target.checked ? '1' : '0' })} />
+              </label>
+              {bizForm.gst_enabled === '1' && (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <label className="text-sm font-semibold">Your state
+                    <select className={`${input} mt-1`} value={bizForm.gst_state ?? ''} onChange={(e) => setBizForm({ ...bizForm, gst_state: e.target.value })}><option value="">Select state</option>{Object.entries(states).map(([c, n]) => <option key={c} value={c}>{c} · {n}</option>)}</select></label>
+                  <label className="text-sm font-semibold">Default GST %
+                    <select className={`${input} mt-1`} value={bizForm.gst_default_rate ?? '18'} onChange={(e) => setBizForm({ ...bizForm, gst_default_rate: e.target.value })}>{GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}</select></label>
+                  <p className="text-xs text-ink-soft sm:col-span-2">Enter your GSTIN in “Tax / GST ID” above. It prints on every tax invoice.</p>
+                </div>
+              )}
+            </div>
+            <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-ink-soft">Your logo on invoices and contracts is the one you upload in Settings → Branding.</p>
             <label className="block text-sm font-semibold">How clients can pay (bank details, UPI ID…)<textarea rows={3} className={`${input} mt-1`} value={bizForm.payment_instructions ?? ''} onChange={(e) => setBizForm({ ...bizForm, payment_instructions: e.target.value })} /></label>
             <label className="block text-sm font-semibold">Invoice terms<textarea rows={2} className={`${input} mt-1`} value={bizForm.default_terms ?? ''} onChange={(e) => setBizForm({ ...bizForm, default_terms: e.target.value })} /></label>
             <div className="flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setBizForm(null)}>Cancel</button><button className="btn-primary">Save</button></div>

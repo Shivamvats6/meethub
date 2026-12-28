@@ -19,7 +19,7 @@ class ContactController extends Controller
             ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
             ->when($request->query('tag'), fn ($q, $t) => $q->where('tags', 'like', '%"'.str_replace(['%', '"'], '', $t).'"%'))
             ->orderByDesc('last_activity_at')->orderByDesc('id')
-            ->limit(500)->get()
+            ->limit(3000)->get()
             ->map(fn (Contact $c) => $this->present($c));
 
         $counts = Contact::selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
@@ -95,6 +95,114 @@ class ContactController extends Controller
         $contact->delete();
 
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * CSV import. The browser parses the file and sends rows, so the same endpoint serves any column layout.
+     * mode=skip leaves existing emails alone; mode=update fills in their blank fields and overwrites the rest.
+     */
+    public function import(Request $request): JsonResponse
+    {
+        $req = $request->validate([
+            'rows' => 'required|array|min:1|max:3000',
+            'rows.*' => 'array',
+            'mode' => 'required|in:skip,update',
+            'status' => ['nullable', Rule::in(Contact::STATUSES)],
+            'tag' => 'nullable|string|max:40',
+        ]);
+
+        $created = $updated = $skipped = 0;
+        $errors = [];
+        $seen = [];
+
+        foreach ($req['rows'] as $n => $row) {
+            $line = $n + 2; // header is line 1
+            $email = mb_strtolower(trim((string) ($row['email'] ?? '')));
+            $name = trim((string) ($row['name'] ?? ''));
+
+            if (! filter_var($email, FILTER_VALIDATE_EMAIL) || mb_strlen($email) > 190) {
+                $errors[] = ['line' => $line, 'message' => 'Missing or invalid email'.($name ? " ({$name})" : '')];
+
+                continue;
+            }
+            if (isset($seen[$email])) {
+                $skipped++;
+
+                continue;
+            }
+            $seen[$email] = true;
+
+            $status = mb_strtolower(trim((string) ($row['status'] ?? '')));
+            $status = in_array($status, Contact::STATUSES, true) ? $status : ($req['status'] ?? 'new');
+            $tags = collect(preg_split('/[;,|]/', (string) ($row['tags'] ?? '')) ?: [])
+                ->map(fn ($t) => trim(str_replace('"', '', (string) $t)))->filter()->when(! empty($req['tag']), fn ($c) => $c->push(trim(str_replace('"', '', $req['tag']))))
+                ->unique()->take(20)->values()->all();
+
+            $fields = [
+                'name' => mb_substr($name !== '' ? $name : strstr($email, '@', true), 0, 150),
+                'phone' => ($v = trim((string) ($row['phone'] ?? ''))) !== '' ? mb_substr($v, 0, 50) : null,
+                'company' => ($v = trim((string) ($row['company'] ?? ''))) !== '' ? mb_substr($v, 0, 150) : null,
+                'notes' => ($v = trim((string) ($row['notes'] ?? ''))) !== '' ? mb_substr($v, 0, 5000) : null,
+            ];
+
+            $existing = Contact::where('email', $email)->first();
+
+            if ($existing) {
+                if ($req['mode'] === 'skip') {
+                    $skipped++;
+
+                    continue;
+                }
+                $existing->update(array_filter($fields, fn ($v) => $v !== null) + [
+                    'status' => ! empty($row['status']) ? $status : $existing->status,
+                    'tags' => array_values(array_unique(array_merge($existing->tags ?? [], $tags))),
+                ]);
+                $updated++;
+
+                continue;
+            }
+
+            Contact::create($fields + ['email' => $email, 'status' => $status, 'tags' => $tags, 'source' => 'import', 'last_activity_at' => now()]);
+            $created++;
+        }
+
+        return response()->json(['created' => $created, 'updated' => $updated, 'skipped' => $skipped, 'errors' => array_slice($errors, 0, 50), 'error_count' => count($errors)]);
+    }
+
+    /** Change status / add a tag / delete for several contacts at once. */
+    public function bulk(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'ids' => 'required|array|min:1|max:500',
+            'ids.*' => 'integer',
+            'action' => 'required|in:status,tag,delete',
+            'value' => 'nullable|string|max:40',
+        ]);
+
+        $q = Contact::whereIn('id', $data['ids']);
+
+        if ($data['action'] === 'delete') {
+            abort_unless($request->user()->isAdmin(), 403, 'Only administrators can delete contacts.');
+
+            return response()->json(['affected' => $q->delete()]);
+        }
+
+        abort_if(empty($data['value']), 422, 'Choose a value first.');
+
+        if ($data['action'] === 'status') {
+            abort_unless(in_array($data['value'], Contact::STATUSES, true), 422, 'Unknown status.');
+
+            return response()->json(['affected' => $q->update(['status' => $data['value']])]);
+        }
+
+        $tag = trim(str_replace('"', '', $data['value']));
+        $n = 0;
+        foreach ($q->get() as $c) {
+            $c->update(['tags' => array_values(array_unique(array_merge($c->tags ?? [], [$tag])))]);
+            $n++;
+        }
+
+        return response()->json(['affected' => $n]);
     }
 
     public function export(): StreamedResponse

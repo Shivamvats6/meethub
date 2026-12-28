@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\Contact;
+use App\Models\Invoice;
+use App\Models\InvoicePayment;
 use App\Models\EventType;
 use App\Models\RoutingSubmission;
 use App\Models\User;
@@ -20,10 +22,13 @@ class AnalyticsController extends Controller
      *
      * @return array<int, array<string, mixed>>
      */
-    public static function rows(User $user, Carbon $from, Carbon $to): array
+    public static function rows(User $user, Carbon $from, Carbon $to, array $filters = []): array
     {
         return Booking::query()
             ->when(! $user->isAdmin(), fn ($q) => $q->where('host_id', $user->id))
+            ->when(! empty($filters['event_type_id']), fn ($q) => $q->where('event_type_id', (int) $filters['event_type_id']))
+            ->when(! empty($filters['host_id']) && $user->isAdmin(), fn ($q) => $q->where('host_id', (int) $filters['host_id']))
+            ->when(! empty($filters['provider']), fn ($q) => $q->where('meeting_provider', (string) $filters['provider']))
             ->where('starts_at', '>=', $from->copy()->utc())
             ->where('starts_at', '<=', $to->copy()->utc())
             ->limit(50000)
@@ -43,16 +48,15 @@ class AnalyticsController extends Controller
     {
         $user = $request->user();
         $tz = $user->timezone ?: 'UTC';
-        $days = max(7, min(365, (int) $request->query('days', 30)));
+        [$from, $to, $days] = $this->range($request, $tz);
+        $filters = $request->only(['event_type_id', 'host_id', 'provider']);
         $now = time();
 
-        $to = Carbon::now($tz)->endOfDay();
-        $from = Carbon::now($tz)->subDays($days - 1)->startOfDay();
         $prevTo = $from->copy()->subSecond();
         $prevFrom = $from->copy()->subDays($days);
 
-        $rows = self::rows($user, $from, $to);
-        $prev = Stats::summarize(self::rows($user, $prevFrom, $prevTo), $now);
+        $rows = self::rows($user, $from, $to, $filters);
+        $prev = Stats::summarize(self::rows($user, $prevFrom, $prevTo, $filters), $now);
         $cur = Stats::summarize($rows, $now);
 
         $active = array_values(array_filter($rows, fn ($r) => $r['status'] !== 'cancelled'));
@@ -113,10 +117,118 @@ class AnalyticsController extends Controller
             'leads' => $leads,
             'contacts' => [
                 'total' => Contact::count(),
-                'new' => Contact::where('created_at', '>=', $from->copy()->utc())->count(),
+                'new' => Contact::where('created_at', '>=', $from->copy()->utc())->where('created_at', '<=', $to->copy()->utc())->count(),
                 'by_status' => Contact::selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status'),
+                'by_source' => Contact::selectRaw('source, count(*) as c')->groupBy('source')->orderByDesc('c')->pluck('c', 'source'),
+            ],
+            'revenue' => $user->isAdmin() ? $this->revenue($from, $to) : null,
+            'filter_options' => [
+                'events' => EventType::orderBy('name')->get(['id', 'name'])->map(fn ($e) => ['value' => (string) $e->id, 'label' => $e->name])->values(),
+                'hosts' => $user->isAdmin() ? User::orderBy('name')->get(['id', 'name'])->map(fn ($u) => ['value' => (string) $u->id, 'label' => $u->name])->values() : [],
             ],
         ]);
+    }
+
+    /** Bookings in the chosen range as a CSV (same filters as the page). */
+    public function export(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $user = $request->user();
+        $tz = $user->timezone ?: 'UTC';
+        [$from, $to] = $this->range($request, $tz);
+        $filters = $request->only(['event_type_id', 'host_id', 'provider']);
+        $events = EventType::pluck('name', 'id');
+        $hosts = User::pluck('name', 'id');
+
+        return response()->streamDownload(function () use ($user, $from, $to, $filters, $events, $hosts, $tz) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Date', 'Start', 'End', 'Timezone', 'Event', 'Host', 'Invitee', 'Email', 'Status', 'Meeting app', 'Source', 'Guests']);
+
+            Booking::query()
+                ->when(! $user->isAdmin(), fn ($q) => $q->where('host_id', $user->id))
+                ->when(! empty($filters['event_type_id']), fn ($q) => $q->where('event_type_id', (int) $filters['event_type_id']))
+                ->when(! empty($filters['host_id']) && $user->isAdmin(), fn ($q) => $q->where('host_id', (int) $filters['host_id']))
+                ->when(! empty($filters['provider']), fn ($q) => $q->where('meeting_provider', (string) $filters['provider']))
+                ->where('starts_at', '>=', $from->copy()->utc())->where('starts_at', '<=', $to->copy()->utc())
+                ->orderBy('starts_at')->chunk(200, function ($rows) use ($out, $events, $hosts, $tz) {
+                    foreach ($rows as $b) {
+                        $st = $b->starts_at->copy()->setTimezone($tz);
+                        $en = $b->ends_at->copy()->setTimezone($tz);
+                        fputcsv($out, array_map(fn ($v) => is_string($v) && $v !== '' && in_array($v[0], ['=', '+', '-', '@'], true) ? "'".$v : $v, [
+                            $st->toDateString(), $st->format('H:i'), $en->format('H:i'), $tz, $events[$b->event_type_id] ?? '', $hosts[$b->host_id] ?? '',
+                            $b->invitee_name, $b->invitee_email, $b->status, $b->meeting_provider, $b->utm_source ?: 'direct', implode('; ', $b->guests ?? []),
+                        ]));
+                    }
+                });
+
+            fclose($out);
+        }, 'bookings-report-'.date('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    /** @return array{0: Carbon, 1: Carbon, 2: int} from, to, number of days */
+    private function range(Request $request, string $tz): array
+    {
+        $f = $request->query('from');
+        $t = $request->query('to');
+
+        if ($f && $t && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $f) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $t)) {
+            $from = Carbon::parse($f, $tz)->startOfDay();
+            $to = Carbon::parse($t, $tz)->endOfDay();
+
+            if ($to->lt($from)) {
+                [$from, $to] = [$to->copy()->startOfDay(), $from->copy()->endOfDay()];
+            }
+            // Cap at 2 years so a stray date can't make the page crawl.
+            if ($from->diffInDays($to) > 730) {
+                $from = $to->copy()->subDays(730)->startOfDay();
+            }
+
+            return [$from, $to, max(1, (int) $from->diffInDays($to) + 1)];
+        }
+
+        $days = max(1, min(730, (int) $request->query('days', 30)));
+
+        return [Carbon::now($tz)->subDays($days - 1)->startOfDay(), Carbon::now($tz)->endOfDay(), $days];
+    }
+
+    /** Money report per currency: invoiced in range, collected in range, outstanding now, GST collected. @return array<string, mixed> */
+    private function revenue(Carbon $from, Carbon $to): array
+    {
+        $inv = Invoice::query()->where('status', '!=', 'void')->where('status', '!=', 'draft')
+            ->whereDate('issue_date', '>=', $from->toDateString())->whereDate('issue_date', '<=', $to->toDateString())
+            ->withSum('payments', 'amount')->get();
+
+        $cur = [];
+        foreach ($inv as $i) {
+            $c = &$cur[$i->currency];
+            $c ??= ['currency' => $i->currency, 'invoiced' => 0.0, 'collected' => 0.0, 'outstanding' => 0.0, 'tax' => 0.0, 'count' => 0];
+            $c['invoiced'] += $i->total;
+            $c['outstanding'] += $i->balance();
+            $c['tax'] += $i->tax_amount;
+            $c['count']++;
+            unset($c);
+        }
+
+        $paid = InvoicePayment::join('invoices', 'invoices.id', '=', 'invoice_payments.invoice_id')->where('invoices.status', '!=', 'void')
+            ->where('invoice_payments.paid_on', '>=', $from->toDateString())->where('invoice_payments.paid_on', '<=', $to->toDateString())
+            ->selectRaw('invoices.currency as currency, sum(invoice_payments.amount) as total')->groupBy('invoices.currency')->pluck('total', 'currency');
+
+        foreach ($paid as $k => $v) {
+            $cur[$k] ??= ['currency' => $k, 'invoiced' => 0.0, 'collected' => 0.0, 'outstanding' => 0.0, 'tax' => 0.0, 'count' => 0];
+            $cur[$k]['collected'] = (float) $v;
+        }
+
+        $top = $inv->groupBy('client_name')->map(fn ($g, $name) => ['label' => $name, 'value' => round($g->sum('total'), 2), 'currency' => $g->first()->currency])
+            ->sortByDesc('value')->values()->take(6);
+
+        $status = Invoice::query()->whereDate('issue_date', '>=', $from->toDateString())->whereDate('issue_date', '<=', $to->toDateString())
+            ->selectRaw('status, count(*) as c')->groupBy('status')->pluck('c', 'status');
+
+        return [
+            'currencies' => array_map(fn ($c) => array_map(fn ($v) => is_float($v) ? round($v, 2) : $v, $c), array_values($cur)),
+            'top_clients' => $top,
+            'by_status' => $status,
+            'contracts_signed' => \App\Models\Contract::where('status', 'signed')->where('signed_at', '>=', $from->copy()->utc())->where('signed_at', '<=', $to->copy()->utc())->count(),
+        ];
     }
 
     /** @return array{weekday: ?string, hour: ?int, by_weekday: array<int,int>, by_hour: array<int,int>} */

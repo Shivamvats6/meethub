@@ -1,7 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowDownRight, ArrowUpRight, Loader2 } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, CalendarRange, Download, FileSignature, Loader2, User, Video, Wallet } from 'lucide-react'
 import { get } from '../lib/api'
+import { withBase } from '../lib/sp'
+import { DateRangeFilter } from '../components/Filters'
+import { FilterSelect } from '../components/Filters'
+import { DateRange, rangeKeys } from '../lib/dateRange'
+import { money } from '../lib/format'
 import { locationLabels } from '../lib/format'
 import { useApp } from '../context/AppContext'
 
@@ -16,7 +21,9 @@ type Data = {
   busiest: { weekday: string | null; hour: number | null; by_weekday?: number[]; by_hour?: number[] }
   by_event_type: Row[]; by_host: Row[]; by_provider: Row[]; by_source: Row[]
   leads: { total: number; qualified: number; booked: number; per_form: { form: string; total: number; qualified: number; booked: number }[] } | null
-  contacts: { total: number; new: number; by_status: Record<string, number> }
+  contacts: { total: number; new: number; by_status: Record<string, number>; by_source?: Record<string, number> }
+  revenue: { currencies: { currency: string; invoiced: number; collected: number; outstanding: number; tax: number; count: number }[]; top_clients: { label: string; value: number; currency: string }[]; by_status: Record<string, number>; contracts_signed: number } | null
+  filter_options: { events: { value: string; label: string }[]; hosts: { value: string; label: string }[] }
 }
 
 const COLORS = ['#DC2626', '#F87171', '#FCA5A5', '#991B1B', '#475569', '#94A3B8', '#FECACA', '#7F1D1D']
@@ -51,13 +58,38 @@ function Bars({ rows, empty = 'No data in this period.' }: { rows: Row[]; empty?
   )
 }
 
+const presets = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year']]
+
 export default function Analytics() {
   const { user } = useApp()
+  const tz = user?.timezone || 'UTC'
+  const [range, setRange] = useState<DateRange>({ preset: 'all', from: '', to: '' })
   const [days, setDays] = useState(30)
+  const [fEvent, setFEvent] = useState('')
+  const [fHost, setFHost] = useState('')
+  const [fApp, setFApp] = useState('')
+  const [tab, setTab] = useState<'overview' | 'revenue' | 'contacts'>('overview')
   const [d, setD] = useState<Data | null>(null)
   const [error, setError] = useState('')
+  const admin = user?.role === 'admin'
 
-  useEffect(() => { setD(null); get<Data>(`/api/analytics?days=${days}`).then(setD).catch((e) => setError(e.message)) }, [days])
+  const qs = useMemo(() => {
+    const p = new URLSearchParams()
+    const k = range.preset === 'custom' || ['today', 'this_week', 'this_month', 'last_7', 'last_30'].includes(range.preset) ? rangeKeys(range, tz) : null
+    if (k) { p.set('from', k[0]); p.set('to', k[1]) } else p.set('days', String(days))
+    if (fEvent) p.set('event_type_id', fEvent)
+    if (fHost) p.set('host_id', fHost)
+    if (fApp) p.set('provider', fApp)
+    return p.toString()
+  }, [range, days, fEvent, fHost, fApp, tz])
+
+  useEffect(() => {
+    if (range.preset === 'custom' && !(range.from && range.to)) return
+    setD(null); get<Data>(`/api/analytics?${qs}`).then(setD).catch((e) => setError(e.message))
+  }, [qs]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const quick = (n: number) => { setRange({ preset: 'all', from: '', to: '' }); setDays(n) }
+  const filtered = !!(fEvent || fHost || fApp)
 
   if (error) return <div className="card p-6 text-sm text-brand-700">{error}</div>
 
@@ -65,17 +97,34 @@ export default function Analytics() {
     <div className="mx-auto max-w-[1400px] space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Analytics</h1>
-          <p className="text-sm text-ink-soft">{user?.role === 'admin' ? 'Whole team' : 'Your meetings'}{d ? ` · ${d.from} → ${d.to}` : ''}</p>
+          <h1 className="text-2xl font-extrabold tracking-tight">Analytics &amp; reports</h1>
+          <p className="text-sm text-ink-soft">{admin ? 'Whole team' : 'Your meetings'}{d ? ` · ${d.from} → ${d.to} (${d.days} days)` : ''}</p>
         </div>
-        <div className="flex rounded-xl bg-slate-100 p-1 text-sm font-semibold">
-          {[7, 30, 90, 365].map((n) => (
-            <button key={n} onClick={() => setDays(n)} className={`rounded-lg px-3 py-1 ${days === n ? 'bg-brand-600 text-white shadow-brand' : 'text-ink-soft'}`}>{n === 365 ? '1 year' : `${n} days`}</button>
+        <a href={withBase(`/api/analytics/export?${qs}`)} className="btn-ghost"><Download size={16} /> Export bookings CSV</a>
+      </div>
+
+      <div className="card space-y-3 !p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-xl bg-slate-100 p-1 text-sm font-semibold">
+            {presets.map(([n, l]) => (
+              <button key={n} onClick={() => quick(Number(n))} className={`rounded-lg px-3 py-1 ${range.preset === 'all' && days === Number(n) ? 'bg-brand-600 text-white shadow-brand' : 'text-ink-soft'}`}>{l}</button>
+            ))}
+          </div>
+          <DateRangeFilter value={range.preset === 'all' ? { preset: 'all', from: '', to: '' } : range} onChange={(r) => setRange(r.preset === 'all' ? { preset: 'all', from: '', to: '' } : r)} presets={['all', 'today', 'this_week', 'this_month', 'custom']} />
+          <FilterSelect icon={<CalendarRange size={15} />} label="Event" value={fEvent} onChange={setFEvent} options={d?.filter_options.events ?? []} />
+          {admin && <FilterSelect icon={<User size={15} />} label="Person" value={fHost} onChange={setFHost} options={d?.filter_options.hosts ?? []} />}
+          <FilterSelect icon={<Video size={15} />} label="Meeting app" value={fApp} onChange={setFApp} options={Object.entries(locationLabels).map(([value, label]) => ({ value, label }))} />
+          {filtered && <button className="text-sm font-bold text-brand-600 hover:underline" onClick={() => { setFEvent(''); setFHost(''); setFApp('') }}>Clear filters</button>}
+        </div>
+        <div className="flex gap-1 border-t border-slate-100 pt-3 text-sm font-bold">
+          {([['overview', 'Bookings'], ...(admin ? [['revenue', 'Revenue & invoices']] : []), ['contacts', 'Contacts & leads']] as [typeof tab, string][]).map(([k, l]) => (
+            <button key={k} onClick={() => setTab(k)} className={`rounded-xl px-4 py-2 transition ${tab === k ? 'bg-brand-50 text-brand-700' : 'text-ink-soft hover:bg-slate-50'}`}>{l}</button>
           ))}
         </div>
       </div>
 
       {!d ? <div className="grid place-items-center p-20 text-ink-soft"><Loader2 className="animate-spin" /></div> : (<>
+        {tab === 'overview' && (<>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Kpi label="Total bookings" value={d.summary.total} delta={d.change.total} />
           <Kpi label="Completed" value={d.summary.completed} delta={d.change.completed} />
@@ -141,6 +190,32 @@ export default function Analytics() {
           </section>
         </div>
 
+        </>)}
+
+        {tab === 'revenue' && d.revenue && (<>
+          {d.revenue.currencies.length === 0 && <div className="card p-10 text-center text-sm text-ink-soft">No invoices were issued in this period.</div>}
+          {d.revenue.currencies.map((c) => (
+            <div key={c.currency} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <Kpi label={`Invoiced (${c.currency})`} value={money(c.invoiced, c.currency)} />
+              <Kpi label="Collected in period" value={money(c.collected, c.currency)} />
+              <Kpi label="Outstanding" value={money(c.outstanding, c.currency)} />
+              <Kpi label="Tax / GST billed" value={money(c.tax, c.currency)} />
+            </div>
+          ))}
+          <div className="grid gap-5 lg:grid-cols-2">
+            <section className="card p-5"><h2 className="mb-3 text-lg font-bold">Top clients by invoiced amount</h2>
+              <Bars rows={d.revenue.top_clients.map((t) => ({ label: `${t.label} (${t.currency})`, value: t.value }))} empty="No invoices in this period." /></section>
+            <section className="card p-5"><h2 className="mb-3 text-lg font-bold">Invoices &amp; contracts</h2>
+              <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-3">
+                {Object.entries(d.revenue.by_status).map(([k, v]) => <div key={k} className="rounded-xl bg-slate-50 p-3"><p className="text-2xl font-extrabold tabular">{v}</p><p className="text-xs capitalize text-ink-soft">{k}</p></div>)}
+                <div className="rounded-xl bg-emerald-50 p-3"><p className="flex items-center justify-center gap-1 text-2xl font-extrabold tabular text-emerald-700"><FileSignature size={18} />{d.revenue.contracts_signed}</p><p className="text-xs text-emerald-800">Contracts signed</p></div>
+              </div>
+              <a href={withBase('/api/invoices/export')} className="btn-ghost mt-4 w-full justify-center"><Wallet size={16} /> Download invoice report (CSV)</a>
+            </section>
+          </div>
+        </>)}
+
+        {tab === 'contacts' && (<>
         <div className="grid gap-5 lg:grid-cols-2">
           <section className="card p-5">
             <h2 className="mb-3 text-lg font-bold">Contacts</h2>
@@ -149,6 +224,10 @@ export default function Analytics() {
               <div className="rounded-xl bg-slate-50 p-3"><p className="text-2xl font-extrabold">{d.contacts.new}</p><p className="text-xs text-ink-soft">New in period</p></div>
             </div>
             <Bars rows={Object.entries(d.contacts.by_status).map(([label, value]) => ({ label, value: Number(value) }))} empty="No contacts yet." />
+            {d.contacts.by_source && Object.keys(d.contacts.by_source).length > 0 && (<>
+              <h3 className="mb-2 mt-5 text-sm font-bold text-ink-soft">By source</h3>
+              <Bars rows={Object.entries(d.contacts.by_source).map(([label, value]) => ({ label, value: Number(value) }))} />
+            </>)}
           </section>
           {d.leads && (
             <section className="card p-5">
@@ -163,6 +242,7 @@ export default function Analytics() {
             </section>
           )}
         </div>
+        </>)}
       </>)}
     </div>
   )

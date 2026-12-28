@@ -1,6 +1,8 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { CheckCircle2, Loader2, Printer, ShieldCheck, XCircle } from 'lucide-react'
+import { CheckCircle2, Download, Loader2, PenLine, ShieldCheck, XCircle } from 'lucide-react'
+import { BrandMark } from './InvoiceView'
+import { useApp } from '../context/AppContext'
 import ContractText from '../components/ContractText'
 import PublicFrame from '../components/PublicFrame'
 import SignaturePad from '../components/SignaturePad'
@@ -10,13 +12,14 @@ type C = {
   number: string; title: string; body: string; status: string; signer_name: string; signed_at: string | null
   signature_name: string | null; signature_image: string | null; content_hash: string | null; declined_at: string | null
 }
-type Biz = { business_name: string }
+type Biz = { business_name: string; business_address?: string | null; business_email?: string | null; business_phone?: string | null; business_tax_id?: string | null; logo_url?: string | null }
 
 const input = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100'
 
 /** Public page /c/:token where the client reads, signs or declines a contract. */
 export function SignContract() {
   const { token } = useParams()
+  const { branding } = useApp()
   const [c, setC] = useState<C | null>(null)
   const [biz, setBiz] = useState<Biz | null>(null)
   const [error, setError] = useState('')
@@ -55,17 +58,44 @@ export function SignContract() {
   const open = c.status === 'sent' || c.status === 'viewed'
 
   return (
-    <PublicFrame>
-      <div className="card p-6 sm:p-10 print:border-0 print:shadow-none">
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-5">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-ink-mute">{biz?.business_name} · {c.number}</p>
-            <h1 className="text-2xl font-extrabold">{c.title}</h1>
+    <PublicFrame hideBrand>
+      <div className="overflow-hidden rounded-3xl bg-white shadow-card ring-1 ring-slate-100 print:rounded-none print:shadow-none print:ring-0">
+        <div className="h-2 bg-gradient-to-r from-brand-700 via-brand-500 to-brand-300" />
+        <div className="p-6 sm:p-12">
+        <div className="flex flex-wrap items-start justify-between gap-5">
+          <div className="max-w-sm">
+            <BrandMark name={biz?.business_name ?? ''} logo={biz?.logo_url || branding.logo_url} />
+            <div className="mt-3 space-y-0.5 text-sm text-ink-soft">
+              {biz?.business_address && <p className="whitespace-pre-line">{biz.business_address}</p>}
+              {biz?.business_email && <p>{biz.business_email}</p>}
+              {biz?.business_phone && <p>{biz.business_phone}</p>}
+            </div>
           </div>
-          <button onClick={() => window.print()} className="btn-ghost print:hidden"><Printer size={16} /> Print / Save PDF</button>
+          <div className="text-right">
+            <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-ink-mute">Agreement</p>
+            <p className="mt-1 text-sm font-bold tabular text-ink-soft">{c.number}</p>
+            <button onClick={() => window.print()} className="btn-ghost mt-3 print:hidden"><Download size={16} /> Download PDF</button>
+          </div>
         </div>
 
-        <ContractText body={c.body} />
+        <div className="mt-8 border-y border-slate-100 py-6">
+          <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">{c.title}</h1>
+          <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+            <div className="rounded-2xl bg-slate-50 px-4 py-3"><p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-ink-mute">Between</p><p className="mt-0.5 font-bold">{biz?.business_name}</p></div>
+            <div className="rounded-2xl bg-slate-50 px-4 py-3"><p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-ink-mute">And</p><p className="mt-0.5 font-bold">{c.signer_name}</p></div>
+          </div>
+        </div>
+
+        <div className="mt-6">
+          <ContractText body={c.body} />
+        </div>
+
+        {c.status !== 'signed' && c.status !== 'declined' && (
+          <div className="mt-10 grid gap-6 border-t border-slate-100 pt-6 text-sm sm:grid-cols-2">
+            <div><div className="h-16 border-b border-slate-300" /><p className="mt-1 font-bold">{biz?.business_name}</p><p className="text-xs text-ink-mute">For the business</p></div>
+            <div><div className="h-16 border-b border-dashed border-brand-300" /><p className="mt-1 font-bold">{c.signer_name}</p><p className="text-xs text-ink-mute">Signature of the client</p></div>
+          </div>
+        )}
 
         {c.status === 'signed' && (
           <div className="mt-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
@@ -80,8 +110,9 @@ export function SignContract() {
         {c.status === 'expired' && <p className="mt-8 rounded-2xl bg-amber-50 p-4 font-semibold text-amber-800">This link has expired. Please ask {biz?.business_name} for a new one.</p>}
 
         {open && (
-          <form onSubmit={sign} className="mt-8 space-y-4 border-t border-slate-100 pt-6 print:hidden">
-            <h2 className="flex items-center gap-2 text-lg font-extrabold"><ShieldCheck size={18} className="text-brand-600" /> Sign this contract</h2>
+          <form onSubmit={sign} className="mt-8 space-y-4 rounded-3xl bg-slate-50 p-5 ring-1 ring-slate-100 sm:p-6 print:hidden">
+            <h2 className="flex items-center gap-2 text-lg font-extrabold"><PenLine size={18} className="text-brand-600" /> Sign this contract</h2>
+            <p className="flex items-center gap-1.5 text-xs text-ink-soft"><ShieldCheck size={14} className="text-emerald-600" /> Your signature is legally recorded with the time and a tamper-proof fingerprint.</p>
             {error && <p className="rounded-xl bg-brand-50 p-3 text-sm text-brand-700">{error}</p>}
             <label className="block text-sm font-semibold">Type your full legal name
               <input required className={`${input} mt-1`} value={name} onChange={(e) => setName(e.target.value)} />
@@ -104,6 +135,7 @@ export function SignContract() {
             )}
           </form>
         )}
+        </div>
       </div>
     </PublicFrame>
   )
