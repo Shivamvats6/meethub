@@ -60,7 +60,7 @@ class RoutingFormController extends Controller
     {
         $rows = RoutingSubmission::with(['form:id,name', 'booking:id,starts_at,status'])
             ->when($request->query('form'), fn ($q, $id) => $q->where('routing_form_id', $id))
-            ->orderByDesc('created_at')->limit(300)->get()
+            ->orderByDesc('created_at')->limit(2000)->get()
             ->map(fn (RoutingSubmission $s) => [
                 'id' => $s->id,
                 'form' => $s->form?->name,
@@ -76,6 +76,115 @@ class RoutingFormController extends Controller
             ]);
 
         return response()->json(['submissions' => $rows]);
+    }
+
+    /** CSV of leads (optionally one form / a date range). */
+    public function exportLeads(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        return response()->streamDownload(function () use ($request) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['Date', 'Form', 'Name', 'Email', 'Result', 'Booked', 'Outcome', 'Answers']);
+
+            RoutingSubmission::with('form:id,name')
+                ->when($request->query('form'), fn ($q, $id) => $q->where('routing_form_id', $id))
+                ->when($request->query('from'), fn ($q, $d) => $q->whereDate('created_at', '>=', $d))
+                ->when($request->query('to'), fn ($q, $d) => $q->whereDate('created_at', '<=', $d))
+                ->orderBy('id')->chunk(200, function ($rows) use ($out) {
+                    foreach ($rows as $s) {
+                        $answers = collect($s->answers ?? [])->map(fn ($a) => ($a['label'] ?? '').': '.(is_array($a['value'] ?? null) ? implode(', ', $a['value']) : ($a['value'] ?? '')))->implode('; ');
+                        fputcsv($out, array_map(fn ($v) => is_string($v) && $v !== '' && in_array($v[0], ['=', '+', '-', '@'], true) ? "'".$v : $v, [
+                            $s->created_at->toDateTimeString(), $s->form?->name, $s->name, $s->email, $s->qualified ? 'Qualified' : 'Not a fit',
+                            $s->booking_id ? 'Yes' : 'No', $s->outcome_label, $answers,
+                        ]));
+                    }
+                });
+
+            fclose($out);
+        }, 'leads-'.date('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);
+    }
+
+    /**
+     * Import leads from a CSV (rows parsed in the browser) into one form. The "answers" column may hold
+     * "Question: answer; Question: answer"; those become the lead's answers. Every lead with an email also becomes a contact.
+     */
+    public function importLeads(Request $request): JsonResponse
+    {
+        $req = $request->validate([
+            'form_id' => 'required|integer|exists:routing_forms,id',
+            'rows' => 'required|array|min:1|max:3000',
+            'rows.*' => 'array',
+            'mode' => 'required|in:skip,update',
+        ]);
+
+        $created = $skipped = $updated = 0;
+        $errors = [];
+        $seen = [];
+
+        foreach ($req['rows'] as $n => $row) {
+            $line = $n + 2;
+            $email = mb_strtolower(trim((string) ($row['email'] ?? '')));
+            $name = trim((string) ($row['name'] ?? ''));
+
+            if ($email === '' && $name === '') {
+                $errors[] = ['line' => $line, 'message' => 'Needs at least a name or an email'];
+
+                continue;
+            }
+            if ($email !== '' && ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $errors[] = ['line' => $line, 'message' => "Invalid email ({$email})"];
+
+                continue;
+            }
+
+            $key = $email ?: mb_strtolower($name);
+            if (isset($seen[$key])) {
+                $skipped++;
+
+                continue;
+            }
+            $seen[$key] = true;
+
+            $answers = [];
+            foreach (preg_split('/\s*;\s*/', (string) ($row['answers'] ?? '')) ?: [] as $i => $chunk) {
+                if (trim($chunk) === '') {
+                    continue;
+                }
+                [$label, $value] = array_pad(explode(':', $chunk, 2), 2, '');
+                $answers[] = ['id' => 'imp'.$i, 'label' => mb_substr(trim($label), 0, 120) ?: 'Note', 'value' => trim($value) !== '' ? trim($value) : trim($label)];
+            }
+
+            $q = mb_strtolower(trim((string) ($row['qualified'] ?? '')));
+            $qualified = in_array($q, ['1', 'yes', 'y', 'true', 'qualified'], true);
+            $existing = $email !== '' ? RoutingSubmission::where('routing_form_id', $req['form_id'])->where('email', $email)->first() : null;
+
+            $fields = [
+                'name' => $name !== '' ? mb_substr($name, 0, 190) : null, 'email' => $email ?: null, 'answers' => $answers,
+                'outcome' => 'message', 'outcome_label' => ($v = trim((string) ($row['result'] ?? ''))) !== '' ? mb_substr($v, 0, 190) : 'Imported', 'qualified' => $qualified,
+            ];
+
+            if ($existing) {
+                if ($req['mode'] === 'skip') {
+                    $skipped++;
+
+                    continue;
+                }
+                $existing->update($fields);
+                $updated++;
+
+                continue;
+            }
+
+            $sub = RoutingSubmission::create($fields + ['routing_form_id' => $req['form_id']]);
+            if (! empty($row['date']) && ($t = strtotime((string) $row['date']))) {
+                $sub->forceFill(['created_at' => date('Y-m-d H:i:s', $t)])->save();
+            }
+            if ($email !== '') {
+                app(\App\Services\ContactService::class)->fromSubmission($sub);
+            }
+            $created++;
+        }
+
+        return response()->json(['created' => $created, 'updated' => $updated, 'skipped' => $skipped, 'errors' => array_slice($errors, 0, 50), 'error_count' => count($errors)]);
     }
 
     /** @return array<string, mixed> */

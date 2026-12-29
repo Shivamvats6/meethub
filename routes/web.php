@@ -217,6 +217,8 @@ Route::prefix('{tenant}')
                 Route::post('/routing-forms', [RoutingFormController::class, 'store']);
                 Route::put('/routing-forms/{form}', [RoutingFormController::class, 'update']);
                 Route::delete('/routing-forms/{form}', [RoutingFormController::class, 'destroy']);
+                Route::get('/leads/export', [RoutingFormController::class, 'exportLeads']);
+                Route::post('/leads/import', [RoutingFormController::class, 'importLeads'])->middleware('throttle:10,1');
                 Route::get('/leads', [RoutingFormController::class, 'submissions']);
 
                 Route::put('/business', [BusinessController::class, 'update']);

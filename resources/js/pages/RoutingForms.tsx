@@ -1,5 +1,12 @@
-import { FormEvent, useEffect, useState } from 'react'
-import { Check, Copy, ExternalLink, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { CalendarCheck, Check, Copy, Download, ExternalLink, HelpCircle, Inbox, Loader2, Mail, Pencil, Plus, Route, Target, Trash2, Upload, X } from 'lucide-react'
+import { useApp } from '../context/AppContext'
+import { withBase } from '../lib/sp'
+import ViewToggle from '../components/ViewToggle'
+import ImportModal, { ImportField, ImportResult } from '../components/ImportModal'
+import { useViewMode } from '../lib/useViewMode'
+import { DateRangeFilter, FilterBar, FilterSelect, SearchBox } from '../components/Filters'
+import { DateRange, emptyRange, inRange, rangeKeys } from '../lib/dateRange'
 import { del, get, post, put } from '../lib/api'
 import { Question, QuestionsEditor, newQuestion } from '../components/QuestionFields'
 
@@ -22,6 +29,17 @@ const label = 'mb-1.5 block text-sm font-semibold'
 const opLabels: Record<string, string> = {
   equals: 'is', not_equals: 'is not', contains: 'contains', any_of: 'is any of (comma separated)', gt: 'is greater than', lt: 'is less than', not_empty: 'is answered',
 }
+
+const leadFields: ImportField[] = [
+  { key: 'name', label: 'Name', aliases: ['full name', 'lead', 'lead name', 'your name'] },
+  { key: 'email', label: 'Email', aliases: ['e-mail', 'work email', 'email address', 'mail'] },
+  { key: 'qualified', label: 'Qualified (yes/no)', aliases: ['result', 'status', 'fit'] },
+  { key: 'result', label: 'Outcome note', aliases: ['outcome', 'notes', 'remarks'] },
+  { key: 'answers', label: 'Answers', aliases: ['answer', 'responses', 'details'] },
+  { key: 'date', label: 'Date', aliases: ['created', 'submitted', 'submitted at', 'created at'] },
+]
+const leadSample = 'Name,Email,Qualified,Outcome note,Answers,Date\nAsha Verma,asha@example.com,yes,Booked intro call,"Budget: 50k; Service: Website",2026-12-20\nRahul Mehta,rahul@example.com,no,Too early,"Budget: under 5k",2026-12-22\n'
+const initials = (n: string | null) => (n || '?').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
 
 const blank = (): Form => ({
   name: '', slug: '', description: '', fields: [{ ...newQuestion(), label: 'Your name' }, { ...newQuestion(), label: 'Work email', type: 'email', required: true }],
@@ -59,6 +77,20 @@ export default function RoutingForms() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState<number | null>(null)
+  const { user } = useApp()
+  const tz = user?.timezone || 'UTC'
+  const [view, setView] = useViewMode('forms')
+  const [leadView, setLeadView] = useViewMode('leads')
+  const [fq, setFq] = useState('')
+  const [fState, setFState] = useState('')
+  const [fRules, setFRules] = useState('')
+  const [fSort, setFSort] = useState('')
+  const [lq, setLq] = useState('')
+  const [lForm, setLForm] = useState('')
+  const [lResult, setLResult] = useState('')
+  const [lRange, setLRange] = useState<DateRange>(emptyRange)
+  const [lSort, setLSort] = useState('')
+  const [importing, setImporting] = useState(false)
 
   const load = async () => {
     const r = await get<{ forms: Form[]; event_types: EventOpt[]; operators: string[] }>('/api/routing-forms')
@@ -104,6 +136,46 @@ export default function RoutingForms() {
     setTimeout(() => setCopied(null), 1500)
   }
 
+  const shownForms = useMemo(() => {
+    const n = fq.trim().toLowerCase()
+    const out = forms.filter((f) => (!n || `${f.name} ${f.slug} ${f.description ?? ''}`.toLowerCase().includes(n))
+      && (!fState || (fState === 'active') === f.is_active)
+      && (!fRules || (fRules === 'yes') === (f.rules.length > 0)))
+    const by: Record<string, (a: Form, b: Form) => number> = { name: (a, b) => a.name.localeCompare(b.name), leads: (a, b) => (b.submissions_count ?? 0) - (a.submissions_count ?? 0) }
+    return fSort ? [...out].sort(by[fSort]) : out
+  }, [forms, fq, fState, fRules, fSort])
+
+  const shownLeads = useMemo(() => {
+    const n = lq.trim().toLowerCase()
+    const out = leads.filter((l) => (!n || `${l.name ?? ''} ${l.email ?? ''} ${l.form ?? ''} ${l.outcome_label ?? ''} ${l.answers.map((a) => a.value).join(' ')}`.toLowerCase().includes(n))
+      && (!lForm || l.form === lForm)
+      && (!lResult || (lResult === 'qualified' ? l.qualified : lResult === 'not_fit' ? !l.qualified : lResult === 'booked' ? l.booked : !l.booked))
+      && (lRange.preset === 'all' || inRange(l.created_at, lRange, tz)))
+    return lSort === 'oldest' ? [...out].reverse() : lSort === 'name' ? [...out].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')) : out
+  }, [leads, lq, lForm, lResult, lRange, lSort, tz])
+
+  const lStats = useMemo(() => {
+    const q = leads.filter((l) => l.qualified).length
+    const b = leads.filter((l) => l.booked).length
+    return { total: leads.length, q, b, rate: leads.length ? Math.round((b / leads.length) * 100) : 0 }
+  }, [leads])
+
+  const doImport = async (rows: Record<string, string>[], o: { mode: 'skip' | 'update'; extra: Record<string, string> }) => {
+    const r = await post<ImportResult>('/api/leads/import', { rows, mode: o.mode, form_id: Number(o.extra.form_id) })
+    await loadLeads()
+    await load()
+    return r
+  }
+
+  const exportHref = () => {
+    const k = rangeKeys(lRange, tz)
+    const p = new URLSearchParams()
+    const f = forms.find((x) => x.name === lForm)
+    if (f?.id) p.set('form', String(f.id))
+    if (k) { p.set('from', k[0]); p.set('to', k[1]) }
+    return withBase(`/api/leads/export?${p}`)
+  }
+
   const setRule = (i: number, patch: Partial<Rule>) => editing && setEditing({ ...editing, rules: editing.rules.map((r, k) => (k === i ? { ...r, ...patch } : r)) })
   const addRule = () => editing && setEditing({
     ...editing,
@@ -111,13 +183,19 @@ export default function RoutingForms() {
   })
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
+    <div className="mx-auto max-w-[1400px] space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Forms &amp; Routing</h1>
           <p className="text-sm text-ink-soft">Qualify leads with a short form, then send each visitor to the right meeting.</p>
         </div>
-        <button className="btn-primary" onClick={() => open(blank())}><Plus size={16} /> New form</button>
+        <div className="flex flex-wrap gap-2">
+          {tab === 'leads' && <>
+            <button className="btn-ghost" onClick={() => setImporting(true)} disabled={forms.length === 0}><Upload size={16} /> Import CSV</button>
+            <a className="btn-ghost" href={exportHref()}><Download size={16} /> Export CSV</a>
+          </>}
+          <button className="btn-primary" onClick={() => open(blank())}><Plus size={16} /> New form</button>
+        </div>
       </div>
 
       <div className="flex w-fit rounded-xl bg-slate-100 p-1 text-sm font-semibold">
@@ -128,50 +206,161 @@ export default function RoutingForms() {
 
       {tab === 'forms' && (
         <>
+          <FilterBar
+            search={<SearchBox value={fq} onChange={setFq} placeholder="Search forms..." />}
+            right={<ViewToggle value={view} onChange={setView} />}
+            activeCount={[fState, fRules, fSort].filter(Boolean).length} onClear={() => { setFState(''); setFRules(''); setFSort('') }}
+            shown={shownForms.length} total={forms.length} noun="form"
+          >
+            <FilterSelect icon={<Check size={15} />} label="Status" value={fState} onChange={setFState} options={[{ value: 'active', label: 'Active' }, { value: 'paused', label: 'Paused' }]} />
+            <FilterSelect icon={<Route size={15} />} label="Routing" value={fRules} onChange={setFRules} options={[{ value: 'yes', label: 'Has routing rules' }, { value: 'no', label: 'No rules' }]} />
+            <FilterSelect label="Sort" value={fSort} onChange={setFSort} allLabel="Newest first" options={[{ value: 'name', label: 'Name A–Z' }, { value: 'leads', label: 'Most leads' }]} />
+          </FilterBar>
+
           {loading && <div className="skeleton h-28" />}
           {!loading && forms.length === 0 && <div className="card p-10 text-center text-sm text-ink-soft">No forms yet. Create one to start qualifying leads.</div>}
-          <div className="space-y-3">
-            {forms.map((f) => (
-              <div key={f.id} className={`card flex flex-wrap items-center gap-4 p-5 ${f.is_active ? '' : 'opacity-60'}`}>
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold">{f.name}</p>
-                  <p className="text-sm text-ink-soft">{f.fields.length} questions · {f.rules.length} routing rules · {f.submissions_count} submissions</p>
-                  <p className="truncate font-mono text-xs text-ink-mute">{f.public_url}</p>
+          {!loading && forms.length > 0 && shownForms.length === 0 && <div className="card p-10 text-center font-bold">No forms match these filters</div>}
+
+          {view === 'grid' ? (
+            <div className="stagger grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {shownForms.map((f) => (
+                <article key={f.id} className={`card lift flex flex-col !p-5 ${f.is_active ? '' : 'opacity-70'}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-brand"><Route size={20} /></span>
+                    <span className={`chip ${f.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-ink-soft'}`}>{f.is_active ? 'Active' : 'Paused'}</span>
+                  </div>
+                  <h3 className="mt-3 truncate text-lg font-extrabold">{f.name}</h3>
+                  {f.description && <p className="line-clamp-2 text-sm text-ink-soft">{f.description}</p>}
+                  <p className="mt-2 truncate rounded-lg bg-slate-50 px-2.5 py-1.5 font-mono text-[11px] text-ink-soft">{f.public_url}</p>
+                  <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                    {([['Questions', f.fields.length, HelpCircle], ['Rules', f.rules.length, Route], ['Leads', f.submissions_count ?? 0, Inbox]] as const).map(([l, v, Icon]) => (
+                      <div key={l} className="rounded-xl bg-slate-50 py-2"><Icon size={14} className="mx-auto text-brand-600" /><p className="mt-0.5 text-lg font-extrabold leading-none tabular">{v}</p><p className="text-[11px] text-ink-soft">{l}</p></div>
+                    ))}
+                  </div>
+                  <div className="mt-auto flex items-center gap-1 border-t border-slate-100 pt-4 mt-4">
+                    <button className="btn-ghost !px-3 !py-2" onClick={() => copy(f)}>{copied === f.id ? <Check size={15} /> : <Copy size={15} />} {copied === f.id ? 'Copied' : 'Copy link'}</button>
+                    <span className="ml-auto flex">
+                      <a className="rounded-lg p-2.5 text-ink-soft hover:bg-slate-100" href={f.public_url} target="_blank" rel="noreferrer" aria-label="Open"><ExternalLink size={16} /></a>
+                      <button className="rounded-lg p-2.5 text-ink-soft hover:bg-slate-100" onClick={() => open(f)} aria-label="Edit"><Pencil size={16} /></button>
+                      <button className="rounded-lg p-2.5 text-ink-soft hover:bg-brand-50 hover:text-brand-700" onClick={() => remove(f)} aria-label="Delete"><Trash2 size={16} /></button>
+                    </span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="card divide-y divide-slate-100 overflow-hidden !p-0">
+              {shownForms.map((f) => (
+                <div key={f.id} className={`flex flex-wrap items-center gap-x-4 gap-y-2 p-4 hover:bg-slate-50/70 ${f.is_active ? '' : 'opacity-70'}`}>
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600"><Route size={18} /></span>
+                  <div className="min-w-0 flex-1 basis-52">
+                    <p className="flex items-center gap-2 font-extrabold"><span className="truncate">{f.name}</span><span className={`chip ${f.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-ink-soft'}`}>{f.is_active ? 'Active' : 'Paused'}</span></p>
+                    <p className="text-xs text-ink-soft">{f.fields.length} questions · {f.rules.length} routing rules · {f.submissions_count} leads</p>
+                    <p className="truncate font-mono text-[11px] text-ink-mute">{f.public_url}</p>
+                  </div>
+                  <div className="flex items-center gap-0.5">
+                    <button className="btn-ghost !px-3 !py-2" onClick={() => copy(f)}>{copied === f.id ? <Check size={15} /> : <Copy size={15} />}<span className="hidden sm:inline"> {copied === f.id ? 'Copied' : 'Copy link'}</span></button>
+                    <a className="rounded-lg p-2.5 text-ink-soft hover:bg-slate-100" href={f.public_url} target="_blank" rel="noreferrer" aria-label="Open"><ExternalLink size={16} /></a>
+                    <button className="rounded-lg p-2.5 text-ink-soft hover:bg-slate-100" onClick={() => open(f)} aria-label="Edit"><Pencil size={16} /></button>
+                    <button className="rounded-lg p-2.5 text-ink-soft hover:bg-brand-50 hover:text-brand-700" onClick={() => remove(f)} aria-label="Delete"><Trash2 size={16} /></button>
+                  </div>
                 </div>
-                <button className="btn-ghost !px-3 !py-2" onClick={() => copy(f)}>{copied === f.id ? <Check size={15} /> : <Copy size={15} />} {copied === f.id ? 'Copied' : 'Copy link'}</button>
-                <a className="rounded-lg p-2 text-ink-soft hover:bg-slate-100" href={f.public_url} target="_blank" rel="noreferrer" aria-label="Open"><ExternalLink size={16} /></a>
-                <button className="rounded-lg p-2 text-ink-soft hover:bg-slate-100" onClick={() => open(f)} aria-label="Edit"><Pencil size={16} /></button>
-                <button className="rounded-lg p-2 text-ink-soft hover:bg-brand-50 hover:text-brand-700" onClick={() => remove(f)} aria-label="Delete"><Trash2 size={16} /></button>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </>
       )}
 
       {tab === 'leads' && (
-        <div className="card overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-100 text-xs uppercase text-ink-mute">
-              <tr><th className="p-3">Date</th><th className="p-3">Lead</th><th className="p-3">Form</th><th className="p-3">Answers</th><th className="p-3">Result</th></tr>
-            </thead>
-            <tbody>
-              {leads.length === 0 && <tr><td colSpan={5} className="p-8 text-center text-ink-soft">No leads yet.</td></tr>}
-              {leads.map((l) => (
-                <tr key={l.id} className="border-b border-slate-50 align-top">
-                  <td className="whitespace-nowrap p-3 text-ink-soft">{new Date(l.created_at).toLocaleString()}</td>
-                  <td className="p-3"><p className="font-semibold">{l.name || '-'}</p><p className="text-xs text-ink-soft">{l.email || ''}</p></td>
-                  <td className="p-3">{l.form}</td>
-                  <td className="max-w-xs p-3 text-xs text-ink-soft">{l.answers.map((a) => <div key={a.id}><b className="text-ink">{a.label}:</b> {Array.isArray(a.value) ? a.value.join(', ') : a.value}</div>)}</td>
-                  <td className="p-3">
-                    <span className={`chip ${l.qualified ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-ink-soft'}`}>{l.qualified ? 'Qualified' : 'Not a fit'}</span>
-                    {l.booked && <span className="chip ml-1 bg-brand-50 text-brand-700">Booked</span>}
-                    <p className="mt-1 max-w-[14rem] truncate text-xs text-ink-soft">{l.outcome_label}</p>
-                  </td>
-                </tr>
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {([['Total leads', lStats.total, 'text-ink', Inbox], ['Qualified', lStats.q, 'text-emerald-600', Target], ['Meetings booked', lStats.b, 'text-brand-600', CalendarCheck], ['Booking rate', `${lStats.rate}%`, 'text-sky-600', Mail]] as const).map(([l, v, c, Icon]) => (
+              <div key={l} className="card flex items-center gap-3 !p-4">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-50"><Icon size={18} className={c} /></span>
+                <div><p className={`text-2xl font-extrabold leading-none tabular ${c}`}>{v}</p><p className="mt-1 text-xs font-semibold text-ink-soft">{l}</p></div>
+              </div>
+            ))}
+          </div>
+
+          <FilterBar
+            search={<SearchBox value={lq} onChange={setLq} placeholder="Search name, email, answers..." />}
+            right={<ViewToggle value={leadView} onChange={setLeadView} />}
+            activeCount={[lForm, lResult, lSort].filter(Boolean).length + (lRange.preset !== 'all' ? 1 : 0)} onClear={() => { setLForm(''); setLResult(''); setLSort(''); setLRange(emptyRange) }}
+            shown={shownLeads.length} total={leads.length} noun="lead"
+          >
+            <FilterSelect icon={<Route size={15} />} label="Form" value={lForm} onChange={setLForm} options={forms.map((f) => ({ value: f.name, label: f.name }))} />
+            <FilterSelect icon={<Target size={15} />} label="Result" value={lResult} onChange={setLResult} options={[{ value: 'qualified', label: 'Qualified' }, { value: 'not_fit', label: 'Not a fit' }, { value: 'booked', label: 'Booked a meeting' }, { value: 'not_booked', label: 'Not booked' }]} />
+            <DateRangeFilter value={lRange} onChange={setLRange} presets={['all', 'today', 'this_week', 'this_month', 'last_7', 'last_30', 'custom']} />
+            <FilterSelect label="Sort" value={lSort} onChange={setLSort} allLabel="Newest first" options={[{ value: 'oldest', label: 'Oldest first' }, { value: 'name', label: 'Name A–Z' }]} />
+          </FilterBar>
+
+          {leads.length === 0 ? (
+            <div className="card p-10 text-center">
+              <p className="font-bold">No leads yet</p>
+              <p className="mx-auto mb-4 max-w-md text-sm text-ink-soft">Leads appear when someone fills one of your forms. Already have a list? Import it.</p>
+              <button className="btn-primary" disabled={forms.length === 0} onClick={() => setImporting(true)}><Upload size={16} /> Import CSV</button>
+            </div>
+          ) : shownLeads.length === 0 ? (
+            <div className="card p-10 text-center font-bold">No leads match these filters</div>
+          ) : leadView === 'grid' ? (
+            <div className="stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {shownLeads.map((l) => (
+                <article key={l.id} className="card lift flex flex-col !p-5">
+                  <div className="flex items-start gap-3">
+                    <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-sm font-bold text-white">{initials(l.name)}</div>
+                    <div className="min-w-0 flex-1"><p className="truncate font-extrabold">{l.name || 'Unknown'}</p><p className="truncate text-xs text-ink-soft">{l.email || 'No email'}</p></div>
+                    <span className={`chip shrink-0 ${l.qualified ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-ink-soft'}`}>{l.qualified ? 'Qualified' : 'Not a fit'}</span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="chip bg-slate-100 text-slate-600">{l.form}</span>
+                    {l.booked && <span className="chip bg-brand-50 text-brand-700"><CalendarCheck size={12} /> Booked</span>}
+                  </div>
+                  {l.answers.length > 0 && (
+                    <div className="mt-3 space-y-1 rounded-xl bg-slate-50 p-3 text-xs">
+                      {l.answers.slice(0, 4).map((a) => <p key={a.id} className="truncate"><b>{a.label}:</b> <span className="text-ink-soft">{Array.isArray(a.value) ? a.value.join(', ') : a.value}</span></p>)}
+                      {l.answers.length > 4 && <p className="text-ink-mute">+{l.answers.length - 4} more answers</p>}
+                    </div>
+                  )}
+                  <div className="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-ink-soft" style={{ marginTop: 12 }}>
+                    <span className="truncate">{l.outcome_label}</span>
+                    <span className="shrink-0">{new Date(l.created_at).toLocaleDateString()}</span>
+                  </div>
+                </article>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </div>
+          ) : (
+            <div className="card overflow-x-auto !p-0">
+              <table className="m-cards w-full text-left text-sm md:min-w-[860px]">
+                <thead className="bg-slate-50/70 text-xs uppercase text-ink-mute"><tr><th className="p-3">Lead</th><th className="p-3">Form</th><th className="p-3">Answers</th><th className="p-3">Result</th><th className="p-3">Date</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {shownLeads.map((l) => (
+                    <tr key={l.id} className="align-top hover:bg-slate-50">
+                      <td className="p-3"><div className="flex items-center gap-3"><div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-100 text-xs font-bold text-brand-700">{initials(l.name)}</div><div className="min-w-0"><p className="truncate font-bold">{l.name || '-'}</p><p className="truncate text-xs text-ink-soft">{l.email}</p></div></div></td>
+                      <td className="p-3" data-label="Form">{l.form}</td>
+                      <td className="max-w-xs p-3 text-xs text-ink-soft">{l.answers.map((a) => <div key={a.id}><b className="text-ink">{a.label}:</b> {Array.isArray(a.value) ? a.value.join(', ') : a.value}</div>)}</td>
+                      <td className="p-3">
+                        <span className={`chip ${l.qualified ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-ink-soft'}`}>{l.qualified ? 'Qualified' : 'Not a fit'}</span>
+                        {l.booked && <span className="chip ml-1 bg-brand-50 text-brand-700">Booked</span>}
+                        <p className="mt-1 max-w-[14rem] truncate text-xs text-ink-soft">{l.outcome_label}</p>
+                      </td>
+                      <td className="whitespace-nowrap p-3 text-xs text-ink-soft" data-label="Date">{new Date(l.created_at).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {importing && (
+            <ImportModal title="Import leads" noun="leads" fields={leadFields} sample={leadSample} sampleName="leads-sample.csv" onClose={() => setImporting(false)} onImport={doImport}
+              extraDefaults={{ form_id: String(forms[0]?.id ?? '') }}
+              renderExtra={(x, set) => (<>
+                <p className="mb-1.5 text-sm font-bold">Add these leads to</p>
+                <select className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm" value={x.form_id} onChange={(e) => set('form_id', e.target.value)}>{forms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
+                <p className="mt-2 text-xs text-ink-soft">Leads with an email also appear in Contacts. In “Answers” write <code>Question: answer; Question: answer</code>.</p>
+              </>)} />
+          )}
+        </>
       )}
 
       {editing && (
