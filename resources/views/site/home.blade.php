@@ -169,6 +169,8 @@
         .modal{position:fixed;inset:0;z-index:80;background:rgba(15,23,42,.55);backdrop-filter:blur(6px);display:none;place-items:center;padding:18px}
         .modal.open{display:grid}.mc{background:#fff;border-radius:28px;max-width:440px;width:100%;padding:32px;box-shadow:0 50px 90px -30px rgba(0,0,0,.6);animation:pop .25s}
         @keyframes pop{from{transform:translateY(14px) scale(.97);opacity:0}}
+        .wsin{display:block;width:100%;margin-top:6px;border:1px solid var(--line);border-radius:12px;padding:12px 13px;font:inherit;font-size:15px;outline:0;background:#fff}.wsin:focus{border-color:var(--red);box-shadow:0 0 0 4px rgba(220,38,38,.12)}
+        .wspick{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:12px 14px;margin-bottom:8px;font:inherit;font-weight:700;cursor:pointer}.wspick:hover{border-color:var(--red);background:#fef2f2}
         .mc h3{font-size:22px;margin-bottom:6px}.mc p{color:var(--soft);font-size:14.5px;margin-bottom:18px}
         .slug{display:flex;align-items:center;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
         .slug:focus-within{border-color:var(--red);box-shadow:0 0 0 4px rgba(220,38,38,.12)}
@@ -350,12 +352,17 @@
 
 <div class="modal" id="ws" role="dialog" aria-modal="true" aria-labelledby="wsT">
     <form class="mc" id="wsForm">
-        <h3 id="wsT">Sign in to your workspace</h3>
-        <p>Enter your workspace name (the word in your sign-in link).</p>
-        <div class="slug"><em>{{ parse_url(url('/'), PHP_URL_HOST) }}/</em><input id="wsSlug" placeholder="your-company" required pattern="[a-zA-Z0-9][a-zA-Z0-9\-]{1,30}[a-zA-Z0-9]" autocomplete="off" autocapitalize="off"></div>
-        <div style="display:flex;gap:10px;margin-top:18px"><button class="btn btn-red" style="flex:1" type="submit">Continue</button><button class="btn btn-white" type="button" data-close>Cancel</button></div>
+        <h3 id="wsT">Sign in</h3>
+        <p>Use your work email and password. We will open your company workspace automatically.</p>
+        <label class="f">Email<input class="wsin" id="wsEmail" type="email" required autocomplete="username" autocapitalize="off" placeholder="you@company.com"></label>
+        <label class="f">Password<input class="wsin" id="wsPass" type="password" required autocomplete="current-password" placeholder="Your password"></label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--soft)"><input id="wsRem" type="checkbox" checked style="flex:none;width:auto"> Keep me signed in</label>
+        <div id="wsErr" style="color:#b91c1c;font-size:13.5px;font-weight:600;margin-top:12px;display:none"></div>
+        <div id="wsPick" style="display:none;margin-top:14px"><p style="margin-bottom:8px;font-weight:700">Choose your workspace</p></div>
+        <div style="display:flex;gap:10px;margin-top:18px"><button class="btn btn-red" id="wsGo" style="flex:1" type="submit">Sign in</button><button class="btn btn-white" type="button" data-close>Cancel</button></div>
     </form>
 </div>
+
 
 <script>
 (function(){
@@ -375,10 +382,24 @@
       if(window.innerWidth<=980)t.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});
     })})}
   // sign-in modal
-  var m=$('#ws');function open(){m.classList.add('open');setTimeout(function(){$('#wsSlug').focus()},50)}function close(){m.classList.remove('open')}
+  var m=$('#ws');function open(){m.classList.add('open');setTimeout(function(){$('#wsEmail').focus()},50)}function close(){m.classList.remove('open')}
   $$('[data-open="ws"]').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();dr.classList.remove('open');open()})});
   $$('[data-close]').forEach(function(b){b.addEventListener('click',close)});m.addEventListener('click',function(e){if(e.target===m)close()});document.addEventListener('keydown',function(e){if(e.key==='Escape')close()});
-  $('#wsForm').addEventListener('submit',function(e){e.preventDefault();var s=$('#wsSlug').value.trim().toLowerCase();if(/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/.test(s))location.href='/'+s+'/login';else $('#wsSlug').reportValidity()});
+  $('#wsForm').addEventListener('submit',function(e){e.preventDefault();
+    var err=$('#wsErr'),pick=$('#wsPick'),go=$('#wsGo');err.style.display='none';pick.style.display='none';
+    go.disabled=true;go.textContent='Signing in...';
+    fetch('/find-workspace',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':$('meta[name=csrf-token]').content},body:JSON.stringify({email:$('#wsEmail').value.trim(),password:$('#wsPass').value,remember:$('#wsRem').checked})})
+      .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
+      .then(function(x){
+        if(!x.ok){err.textContent=(x.j&&x.j.message)||'Something went wrong. Please try again.';err.style.display='block';return}
+        var w=x.j.workspaces||[];
+        if(w.length===1){location.href=w[0].url;return}
+        pick.innerHTML='<p style="margin-bottom:8px;font-weight:700">Choose your workspace</p>';
+        w.forEach(function(it){var b=document.createElement('button');b.type='button';b.className='wspick';b.textContent=it.name;b.addEventListener('click',function(){location.href=it.url});pick.appendChild(b)});
+        pick.style.display='block';
+      })
+      .catch(function(){err.textContent='Network error. Please try again.';err.style.display='block'})
+      .then(function(){go.disabled=false;go.textContent='Sign in'})});
   // contact form
   var f=$('#leadForm');if(f){var msg=$('#leadMsg');f.addEventListener('submit',function(e){e.preventDefault();
     if(!f.checkValidity()){f.reportValidity();return}

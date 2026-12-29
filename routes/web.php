@@ -21,6 +21,7 @@ use App\Http\Controllers\GoogleLoginController;
 use App\Http\Controllers\IntegrationController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\SiteController;
+use App\Http\Controllers\WorkspaceFinderController;
 use App\Http\Controllers\Super\SiteAdminController;
 use App\Http\Controllers\PublicBookingController;
 use App\Http\Controllers\RoutingFormController;
@@ -43,6 +44,7 @@ use Illuminate\Support\Facades\Route;
 */
 Route::get('/', [SiteController::class, 'home']);
 Route::post('/contact', [SiteController::class, 'lead'])->middleware('throttle:5,10');
+Route::post('/find-workspace', [WorkspaceFinderController::class, 'find'])->middleware('throttle:8,1');
 Route::get('/privacy', [LegalController::class, 'privacy']);
 Route::get('/terms', [LegalController::class, 'terms']);
 
@@ -275,6 +277,7 @@ Route::prefix('{tenant}')
         ->middleware('auth');
 
     Route::get('/impersonate', [ImpersonateController::class, 'start'])->middleware('signed')->name('tenant.impersonate');
+    Route::get('/sso', [ImpersonateController::class, 'sso'])->middleware('signed')->name('tenant.sso');
 
     /* React single-page app for this workspace */
     Route::get('/{any?}', fn () => view('app'))->where('any', '^(?!api(/|$)|webhooks(/|$)|auth/google(/|$)).*$');

@@ -23,4 +23,17 @@ class ImpersonateController extends Controller
 
         return redirect(url('/'));
     }
+
+    /** Sign-in from the central "email + password" page. Only reachable through a 60-second signed URL made after the password matched. */
+    public function sso(Request $request): RedirectResponse
+    {
+        $user = User::find((int) $request->query('user'));
+        abort_unless($user, 404);
+
+        Auth::guard('web')->login($user, $request->boolean('remember'));
+        $request->session()->regenerate();
+        $request->session()->put('tenant_id', Tenancy::current()?->id);
+
+        return redirect(url('/'));
+    }
 }
