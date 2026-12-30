@@ -59,7 +59,7 @@ class MicrosoftGraph extends OAuthClient
     {
         $body = [
             'subject' => $eventType->name.': '.$booking->invitee_name,
-            'body' => ['contentType' => 'text', 'content' => trim('Booked via '.config('app.name').".\n\n".($booking->notes ?? ''))],
+            'body' => ['contentType' => 'text', 'content' => trim('Booked via '.\App\Support\Platform::name().".\n\n".($booking->notes ?? ''))],
             'start' => ['dateTime' => $booking->starts_at->copy()->utc()->format('Y-m-d\TH:i:s'), 'timeZone' => 'UTC'],
             'end' => ['dateTime' => $booking->ends_at->copy()->utc()->format('Y-m-d\TH:i:s'), 'timeZone' => 'UTC'],
         ];

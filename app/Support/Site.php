@@ -21,15 +21,15 @@ class Site
         return [
             'sections' => ['stats' => true, 'showcase' => true, 'steps' => true, 'integrations' => true, 'security' => true, 'faq' => true, 'contact' => true],
             'seo' => [
-                'title' => 'MeetHub: online scheduling, CRM and contracts in one place',
-                'description' => 'MeetHub lets you share a booking link, sync your calendar, create Google Meet, Zoom or Teams links automatically, follow up with clients, and send contracts and invoices from one simple workspace.',
+                'title' => 'BookMe21.com: online scheduling, CRM and contracts in one place',
+                'description' => 'BookMe21.com lets you share a booking link, sync your calendar, create Google Meet, Zoom or Teams links automatically, follow up with clients, and send contracts and invoices from one simple workspace.',
                 'image' => 'images/login-hero.jpg',
             ],
             'hero' => [
                 'badge' => 'Scheduling, CRM and contracts, together',
                 'title' => 'Book more meetings.',
                 'highlight' => 'Close more deals.',
-                'subtitle' => 'Share one link and let clients pick a time. MeetHub checks your calendar, creates the video call, sends reminders, and keeps every contact, contract and invoice in one place.',
+                'subtitle' => 'Share one link and let clients pick a time. BookMe21.com checks your calendar, creates the video call, sends reminders, and keeps every contact, contract and invoice in one place.',
                 'primary_label' => 'Get started',
                 'primary_link' => '#contact',
                 'secondary_label' => 'See how it works',
@@ -45,7 +45,7 @@ class Site
             ],
             'features' => [
                 'title' => 'Everything you need after "let\'s meet"',
-                'subtitle' => 'Stop juggling a calendar, a spreadsheet, a PDF editor and an invoicing tool. MeetHub brings them together.',
+                'subtitle' => 'Stop juggling a calendar, a spreadsheet, a PDF editor and an invoicing tool. BookMe21.com brings them together.',
                 'items' => [
                     ['icon' => 'calendar', 'title' => 'Smart booking pages', 'text' => 'Beautiful links for every kind of meeting, with buffers, limits, custom questions and your own branding.'],
                     ['icon' => 'clock', 'title' => 'Calendar sync, no clashes', 'text' => 'Connect Google or Outlook. Busy times are blocked automatically so you are never double-booked.'],
@@ -59,7 +59,7 @@ class Site
                 ],
             ],
             'showcase' => [
-                'title' => 'See MeetHub in action',
+                'title' => 'See BookMe21.com in action',
                 'subtitle' => 'A clean, fast workspace your whole team will actually enjoy using.',
                 'items' => [
                     ['title' => 'Dashboard', 'text' => 'Today\'s meetings, bookings trend and key numbers the moment you sign in.', 'image' => 'site/shots/dashboard.jpg'],
@@ -86,7 +86,7 @@ class Site
             ],
             'security' => [
                 'title' => 'Private and secure by design',
-                'subtitle' => 'Your clients\' details are yours. We built MeetHub so they stay that way.',
+                'subtitle' => 'Your clients\' details are yours. We built BookMe21.com so they stay that way.',
                 'items' => [
                     ['icon' => 'database', 'title' => 'Your own database', 'text' => 'Every customer\'s data lives in a completely separate database.'],
                     ['icon' => 'lock', 'title' => 'Encrypted secrets', 'text' => 'Passwords are hashed and integration keys are stored encrypted.'],
@@ -95,13 +95,13 @@ class Site
                 ],
             ],
             'google' => [
-                'title' => 'How MeetHub uses your Google data',
-                'text' => 'If you choose to connect Google, MeetHub reads your free/busy times and creates, updates or deletes only the calendar events for meetings booked through MeetHub. We never sell Google data, never use it for advertising, and never use it to train AI models. You can disconnect at any time. MeetHub\'s use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.',
+                'title' => 'How BookMe21.com uses your Google data',
+                'text' => 'If you choose to connect Google, BookMe21.com reads your free/busy times and creates, updates or deletes only the calendar events for meetings booked through BookMe21.com. We never sell Google data, never use it for advertising, and never use it to train AI models. You can disconnect at any time. BookMe21.com\'s use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.',
             ],
             'faq' => [
                 'title' => 'Frequently asked questions',
                 'items' => [
-                    ['q' => 'What is MeetHub?', 'a' => 'MeetHub is an online scheduling platform with a built-in CRM, contracts with e-signature, and invoicing. Share a link, let people book, and manage everything that follows in one place.'],
+                    ['q' => 'What is BookMe21.com?', 'a' => 'BookMe21.com is an online scheduling platform with a built-in CRM, contracts with e-signature, and invoicing. Share a link, let people book, and manage everything that follows in one place.'],
                     ['q' => 'Do my clients need an account to book?', 'a' => 'No. They open your link, choose a time and enter their details. They get a confirmation with the video link and options to reschedule or cancel.'],
                     ['q' => 'Which calendars and video apps are supported?', 'a' => 'Google Calendar and Outlook for availability, and Google Meet, Zoom, Microsoft Teams and Webex for meeting links.'],
                     ['q' => 'Is my data safe?', 'a' => 'Yes. Each customer has a separate database, secrets are encrypted, and all traffic is over HTTPS. Read our Privacy Policy for details.'],
@@ -111,7 +111,7 @@ class Site
             ],
             'contact' => [
                 'title' => 'Let\'s get you set up',
-                'subtitle' => 'Tell us a little about your business and we will create your MeetHub workspace.',
+                'subtitle' => 'Tell us a little about your business and we will create your BookMe21.com workspace.',
                 'email' => '',
                 'phone' => '',
                 'whatsapp' => '',

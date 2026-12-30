@@ -150,7 +150,7 @@ export default function ProductTour() {
 
   const Icon = step.icon
   const last = i === total - 1
-  const title = step.title.replace('{app}', branding.app_name || 'MeetHub')
+  const title = step.title.replace('{app}', branding.app_name || 'BookMe21.com')
 
   return (
     <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true" aria-label="Product tour">

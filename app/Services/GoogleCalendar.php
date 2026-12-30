@@ -146,7 +146,7 @@ class GoogleCalendar
     {
         $body = [
             'summary' => $eventType->name.': '.$booking->invitee_name,
-            'description' => trim("Booked via ".config('app.name').".\n\n".($booking->notes ?? '')),
+            'description' => trim("Booked via ".\App\Support\Platform::name().".\n\n".($booking->notes ?? '')),
             'start' => ['dateTime' => $booking->starts_at->copy()->utc()->format('Y-m-d\TH:i:s\Z'), 'timeZone' => 'UTC'],
             'end' => ['dateTime' => $booking->ends_at->copy()->utc()->format('Y-m-d\TH:i:s\Z'), 'timeZone' => 'UTC'],
             'guestsCanModify' => false,

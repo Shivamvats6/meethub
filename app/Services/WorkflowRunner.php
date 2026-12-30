@@ -167,7 +167,7 @@ class WorkflowRunner
             'cancel_link' => $manage,
             'booking_page_link' => url('/book/'.$b->host->slug),
             'answers' => self::answersText($b),
-            'app_name' => (string) Setting::get('app_name', config('app.name')),
+            'app_name' => (string) Setting::get('app_name', \App\Support\Platform::name()),
         ];
     }
 

@@ -3,7 +3,7 @@
     $sp = $sp ?? ['mode' => 'tenant', 'slug' => $tenant?->slug, 'base' => rtrim((string) parse_url(url('/'), PHP_URL_PATH), '/')];
     $isSuper = ($sp['mode'] ?? '') === 'super';
     $pb = $isSuper ? \App\Support\Platform::branding() : null;
-    $appName = $isSuper ? ($pb['name'].' Admin') : \App\Models\Setting::get('app_name', 'SchedulePro');
+    $appName = $isSuper ? ($pb['name'].' Admin') : \App\Models\Setting::get('app_name', \App\Support\Platform::name());
     $themeColor = $isSuper ? '#DC2626' : \App\Models\Setting::get('primary_color', '#DC2626');
 @endphp
 <!doctype html>

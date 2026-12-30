@@ -101,7 +101,7 @@ class AddonController extends Controller
     private function testSms(Request $request): string
     {
         $data = $request->validate(['phone' => 'required|string|max:30']);
-        app(SmsService::class)->send($data['phone'], 'Test message from '.Setting::get('app_name', config('app.name')).'. SMS is working.');
+        app(SmsService::class)->send($data['phone'], 'Test message from '.Setting::get('app_name', \App\Support\Platform::name()).'. SMS is working.');
 
         return 'Test SMS sent to '.SmsService::normalize($data['phone']).'.';
     }

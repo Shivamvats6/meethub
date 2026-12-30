@@ -1,3 +1,4 @@
+import BrandIcon from './BrandIcon'
 import { CalendarCheck, FileSignature, Video } from 'lucide-react'
 
 /** Left half of the sign-in pages (desktop only): brand image + name + short pitch. */
@@ -17,7 +18,7 @@ export default function AuthHero({ title, logoUrl, logoSize = 36, tagline = 'Sch
           </span>
         ) : (
           <span className="inline-flex w-fit items-center gap-2 rounded-2xl bg-white/80 px-3.5 py-2 text-lg font-extrabold tracking-tight shadow-card backdrop-blur">
-            <span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-600 text-white"><CalendarCheck size={18} /></span>
+            <BrandIcon size={34} />
             {title}
           </span>
         )}

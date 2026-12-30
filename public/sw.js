@@ -1,4 +1,4 @@
-/* SchedulePro service worker.
+/* BookMe21.com service worker.
  *
  * Deliberately conservative: it makes the app installable and fast, but it NEVER caches
  * anything private. API calls, webhooks, login and installer pages always go to the network.

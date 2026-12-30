@@ -45,7 +45,7 @@ const sample: Record<string, string> = {
   date: 'Monday, January 12, 2027', time: '10:00 AM', datetime: 'Monday, January 12, 2027 at 10:00 AM (America/New_York)',
   timezone: 'America/New_York', duration: '30', location: 'https://meet.example.com/abc-defg-hij', meeting_link: 'https://meet.example.com/abc-defg-hij',
   notes: 'Looking forward to it', cancel_reason: '', manage_link: 'https://yourdomain.com/booking/...', reschedule_link: 'https://yourdomain.com/booking/...&reschedule=1',
-  cancel_link: 'https://yourdomain.com/booking/...', booking_page_link: 'https://yourdomain.com/book/alex', answers: 'Answers:\nCompany: Acme Inc', app_name: 'SchedulePro',
+  cancel_link: 'https://yourdomain.com/booking/...', booking_page_link: 'https://yourdomain.com/book/alex', answers: 'Answers:\nCompany: Acme Inc', app_name: 'BookMe21.com',
 }
 const fill = (t: string) => t.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (_, k) => sample[k] ?? '')
 

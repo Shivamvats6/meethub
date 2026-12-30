@@ -1,5 +1,5 @@
 @php
-    $name = \App\Models\Setting::get('app_name', 'SchedulePro');
+    $name = \App\Models\Setting::get('app_name', \App\Support\Platform::name());
     $color = \App\Models\Setting::get('primary_color', '#DC2626');
     $logoPath = \App\Models\Setting::get('logo_path');
     $icon = \App\Support\Platform::pwaIcon('icon-512.png');

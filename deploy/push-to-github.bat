@@ -17,7 +17,7 @@ git remote get-url origin >nul 2>&1 || git remote add origin %REMOTE%
 git add -A
 git add --renormalize .
 git ls-files --error-unmatch .env >nul 2>&1 && (echo STOP: .env is tracked by git. Run: git rm --cached .env & pause & exit /b 1)
-git commit -m "SchedulePro SaaS (meethub) with deployment setup"
+git commit -m "BookMe21.com SaaS (meethub) with deployment setup"
 git branch -M main
 git push -u origin main
 echo.

@@ -1,3 +1,4 @@
+import BrandIcon from '../components/BrandIcon'
 import { withBase } from '../lib/sp'
 import LegalFooter from '../components/LegalFooter'
 import AuthHero from '../components/AuthHero'
@@ -61,9 +62,7 @@ export default function Login() {
           {branding.logo_url ? (
             <img src={branding.logo_url} alt={branding.app_name} style={{ height: Math.round((branding.logo_size || 36) * 1.3) }} className="max-w-[240px] object-contain" />
           ) : (
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-600 text-white shadow-brand">
-              <CalendarCheck size={26} />
-            </div>
+            <BrandIcon size={56} />
           )}
           <h1 className="text-2xl font-extrabold tracking-tight">Welcome back</h1>
           <p className="text-sm text-ink-soft">Sign in to {branding.app_name}</p>

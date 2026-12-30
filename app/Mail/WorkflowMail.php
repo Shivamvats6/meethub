@@ -21,7 +21,7 @@ class WorkflowMail extends Mailable
 
         return $this->view('emails.workflow', [
             'bodyHtml' => nl2br($html, false),
-            'appName' => Setting::get('app_name', config('app.name')),
+            'appName' => Setting::get('app_name', \App\Support\Platform::name()),
             'color' => Setting::get('primary_color', '#DC2626'),
         ]);
     }

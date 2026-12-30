@@ -17,7 +17,7 @@ class SaasInstall extends Command
     public function handle(): int
     {
         if (config('database.connections.central.driver') !== 'mysql') {
-            $this->error('SchedulePro SaaS needs MySQL/MariaDB (set DB_CONNECTION=mysql in .env). Each customer gets their own MySQL database.');
+            $this->error('BookMe21.com needs MySQL/MariaDB (set DB_CONNECTION=mysql in .env). Each customer gets their own MySQL database.');
 
             return self::FAILURE;
         }
@@ -32,8 +32,8 @@ class SaasInstall extends Command
         }
 
         if (Schema::connection('central')->hasTable('bookings') && ! $this->option('force')) {
-            $this->warn('This database already contains customer tables (bookings, users...). It looks like the OLD single-company SchedulePro.');
-            $this->line('For SaaS use a NEW empty database for the platform (DB_DATABASE in .env), e.g. schedulepro_central.');
+            $this->warn('This database already contains customer tables (bookings, users...). It looks like the OLD single-company install.');
+            $this->line('For SaaS use a NEW empty database for the platform (DB_DATABASE in .env), e.g. bookme21_central.');
             if (! $this->confirm('Continue and use this database anyway?', false)) {
                 return self::FAILURE;
             }

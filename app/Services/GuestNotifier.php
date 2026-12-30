@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Mail\WorkflowMail;
 use App\Models\Booking;
 use App\Models\Setting;
+use App\Models\Workflow;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -65,6 +66,50 @@ class GuestNotifier
     public function cancelled(Booking $b): void
     {
         $this->send($b, null, 'Cancelled: {event} with {host}', "Hi,\n\nThe meeting {event} with {host} on {when} was cancelled.\n\n{app}");
+    }
+
+    /**
+     * Safety net so the organizer (host) always gets an email about a booking they own, also when they booked it
+     * themselves from the dashboard. Skipped when an active "(host)" email workflow already covers this event,
+     * because that workflow sends the organizer mail and a second one would be a duplicate.
+     *
+     * @param  string  $kind  confirmed | rescheduled | cancelled
+     */
+    public function organizer(Booking $b, string $kind): void
+    {
+        $trigger = ['confirmed' => 'booking_confirmed', 'rescheduled' => 'booking_rescheduled', 'cancelled' => 'booking_cancelled'][$kind] ?? null;
+        $b->loadMissing(['eventType', 'host']);
+
+        if (! $trigger || ! $b->host?->email || ! Setting::mailReady()) {
+            return;
+        }
+
+        $covered = Workflow::where('trigger', $trigger)->where('audience', 'host')->where('is_active', true)
+            ->where(fn ($q) => $q->whereNull('channel')->orWhere('channel', '!=', 'sms'))
+            ->where(fn ($q) => $q->whereNull('event_type_id')->orWhere('event_type_id', $b->event_type_id))
+            ->exists();
+
+        if ($covered) {
+            return;
+        }
+
+        $d = WorkflowRunner::mergeData($b, 'host'); // times in the organizer's time zone
+        $map = [
+            '{event}' => $d['event_name'], '{invitee}' => $d['invitee_name'], '{email}' => $d['invitee_email'],
+            '{when}' => $d['datetime'], '{where}' => $d['location'], '{notes}' => $d['notes'], '{reason}' => $d['cancel_reason'], '{app}' => $d['app_name'],
+        ];
+
+        [$subject, $body] = match ($kind) {
+            'confirmed' => ['New booking: {event} with {invitee}', "Your meeting is booked.\n\nMeeting: {event}\nWith: {invitee} ({email})\nWhen: {when}\nWhere: {where}\nNotes: {notes}\n\n{app}"],
+            'rescheduled' => ['Rescheduled: {event} with {invitee}', "A meeting has a new time.\n\nMeeting: {event}\nWith: {invitee} ({email})\nNew time: {when}\nWhere: {where}\n\n{app}"],
+            default => ['Cancelled: {event} with {invitee}', "A meeting was cancelled.\n\nMeeting: {event}\nWith: {invitee} ({email})\nWas: {when}\n{reason}\n\n{app}"],
+        };
+
+        try {
+            Mail::to($b->host->email)->send(new WorkflowMail(strtr($subject, $map), strtr($body, $map)));
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     private function send(Booking $b, ?array $only, string $subject, string $body): void

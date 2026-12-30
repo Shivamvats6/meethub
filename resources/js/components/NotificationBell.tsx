@@ -196,12 +196,12 @@ function SoundSettings({ s, leads, onChange }: { s: Settings; leads: number[]; o
             <button key={m} onClick={() => onChange({ ...s, lead: m })} className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ${s.lead === m ? 'bg-brand-600 text-white shadow-brand' : 'bg-slate-100 text-ink-soft'}`}>{m} min</button>
           ))}
         </div>
-        <p className="mt-2 text-xs text-ink-soft">Reminders ring twice, and again when the meeting starts. Sound plays while MeetHub is open in a tab or installed app.</p>
+        <p className="mt-2 text-xs text-ink-soft">Reminders ring twice, and again when the meeting starts. Sound plays while BookMe21.com is open in a tab or installed app.</p>
       </div>
 
       {perm !== 'unsupported' && (
         <div className="rounded-2xl border border-slate-200 p-3">
-          <p className="text-sm font-bold">Alerts when MeetHub is in the background</p>
+          <p className="text-sm font-bold">Alerts when BookMe21.com is in the background</p>
           {perm === 'granted' ? <p className="mt-0.5 text-xs text-emerald-700">Turned on for this browser.</p>
             : perm === 'denied' ? <p className="mt-0.5 text-xs text-ink-soft">Blocked in your browser settings. Allow notifications for this site to turn it on.</p>
               : <button className="btn-ghost mt-2" onClick={async () => setPerm(await Notification.requestPermission())}><Bell size={15} /> Turn on browser alerts</button>}

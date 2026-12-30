@@ -1,3 +1,4 @@
+import BrandIcon from './BrandIcon'
 import { ReactNode } from 'react'
 import { FileText } from 'lucide-react'
 import { useApp } from '../context/AppContext'
@@ -11,7 +12,7 @@ export default function PublicFrame({ children, hideBrand = false }: { children:
         <div className={`mb-5 flex justify-center print:hidden ${hideBrand ? 'hidden' : ''}`}>
           {branding.logo_url
             ? <img src={branding.logo_url} alt={branding.app_name} className="h-9 max-w-[200px] object-contain" />
-            : <span className="flex items-center gap-2 text-lg font-extrabold"><span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-white"><FileText size={18} /></span>{branding.app_name}</span>}
+            : <span className="flex items-center gap-2 text-lg font-extrabold"><BrandIcon size={34} />{branding.app_name}</span>}
         </div>
         {children}
       </div>

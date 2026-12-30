@@ -22,7 +22,7 @@ class BusinessController extends Controller
     public static function info(): array
     {
         return [
-            'business_name' => (string) Setting::get('business_name', Setting::get('app_name', config('app.name'))),
+            'business_name' => (string) Setting::get('business_name', Setting::get('app_name', \App\Support\Platform::name())),
             'business_email' => (string) Setting::get('business_email', ''),
             'business_phone' => (string) Setting::get('business_phone', ''),
             'business_address' => (string) Setting::get('business_address', ''),

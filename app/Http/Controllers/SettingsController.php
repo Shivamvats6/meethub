@@ -18,7 +18,7 @@ class SettingsController extends Controller
     /** Web app manifest (installable PWA). Dynamic so the app name and theme colour follow Settings > Branding. */
     public function manifest(): \Illuminate\Http\JsonResponse
     {
-        $name = Setting::get('app_name', 'SchedulePro');
+        $name = Setting::get('app_name', \App\Support\Platform::name());
         $color = Setting::get('primary_color', '#DC2626');
         $scope = rtrim((string) parse_url(url('/'), PHP_URL_PATH), '/').'/';
         $icon = fn (string $f, int $n, string $purpose = 'any') => [
@@ -191,7 +191,7 @@ class SettingsController extends Controller
 
         try {
             Mail::raw('Your SMTP settings work.', function ($message) use ($request) {
-                $message->to($request->user()->email)->subject(Setting::get('app_name', 'SchedulePro').' test email');
+                $message->to($request->user()->email)->subject(Setting::get('app_name', \App\Support\Platform::name()).' test email');
             });
         } catch (\Throwable $e) {
             return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
@@ -207,7 +207,7 @@ class SettingsController extends Controller
         $inactive = \App\Support\Tenancy::current()?->blockedReason();
 
         return [
-            'app_name' => Setting::get('app_name', 'SchedulePro'),
+            'app_name' => Setting::get('app_name', \App\Support\Platform::name()),
             'primary_color' => Setting::get('primary_color', '#DC2626'),
             'logo_url' => $logo ? asset($logo) : null,
             'logo_size' => (int) Setting::get('logo_size', 36),

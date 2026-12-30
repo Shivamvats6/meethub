@@ -36,7 +36,7 @@ class LegalController extends Controller
         return [
             'page' => $page,
             'isTenant' => (bool) $tenant,
-            'brand' => $tenant ? Setting::get('app_name', 'SchedulePro') : $pb['name'],
+            'brand' => $tenant ? Setting::get('app_name', \App\Support\Platform::name()) : $pb['name'],
             'color' => $tenant ? Setting::get('primary_color', '#DC2626') : '#DC2626',
             'logo' => $tenant ? (($l = Setting::get('logo_path')) ? asset($l) : null) : $pb['logo_url'],
             'favicon' => $tenant ? (($f = Setting::get('favicon_path')) ? asset($f) : asset('icons/favicon-32.png')) : ($pb['favicon_url'] ?: asset('icons/favicon-32.png')),

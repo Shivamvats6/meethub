@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =====================================================================
-#  meethub / SchedulePro - one-time server setup (safe to run again)
+#  meethub / BookMe21.com - one-time server setup (safe to run again)
 #
 #  Run on the server as root, from inside the cloned project:
 #     cd /var/www/meethub
@@ -126,7 +126,7 @@ setenv() { # setenv KEY VALUE  (replace or append)
 }
 if [ ! -f .env ]; then
   cat > .env <<ENV
-APP_NAME=SchedulePro
+APP_NAME=BookMe21.com
 APP_ENV=production
 APP_KEY=
 APP_DEBUG=false
@@ -152,7 +152,7 @@ FILESYSTEM_DISK=local
 
 MAIL_MAILER=log
 MAIL_FROM_ADDRESS="noreply@${DOMAIN#*.}"
-MAIL_FROM_NAME="SchedulePro"
+MAIL_FROM_NAME="BookMe21.com"
 ENV
   ok "Created .env"
 else

@@ -35,5 +35,6 @@ class ProcessCancelledBooking implements ShouldQueue
 
         $workflows->fire('booking_cancelled', $booking);
         app(\App\Services\GuestNotifier::class)->cancelled($booking);
+        app(\App\Services\GuestNotifier::class)->organizer($booking, 'cancelled');
     }
 }

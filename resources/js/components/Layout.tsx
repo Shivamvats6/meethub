@@ -1,3 +1,4 @@
+import BrandIcon from './BrandIcon'
 import { withBase } from '../lib/sp'
 import { LegalLinks, MadeBy } from './LegalFooter'
 import { useEffect, useRef, useState } from 'react'
@@ -72,9 +73,7 @@ function Logo() {
   }
   return (
     <div className="flex items-center gap-2.5 px-2">
-      <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand-600 text-white shadow-brand">
-        <CalendarCheck size={20} />
-      </div>
+      <BrandIcon size={38} />
       <span className="truncate text-xl font-extrabold tracking-tight">{branding.app_name}</span>
     </div>
   )
@@ -137,7 +136,7 @@ function Rail() {
   const { copied, copy } = useCopyLink()
   return (
     <div className="flex h-full flex-col items-center gap-3 py-4">
-      <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-600 text-white shadow-brand"><CalendarCheck size={22} /></div>
+      <BrandIcon size={40} />
       <nav className="no-scrollbar flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto px-2">
         {items.map(({ to, short, icon: Icon, end }) => (
           <NavLink key={to} to={to} end={end} title={short} data-tour={`nav${to}`}
@@ -362,7 +361,7 @@ export default function Layout() {
             <div className="flex min-w-0 items-center gap-2.5 md:hidden">
               {(branding.favicon_url || branding.logo_url)
                 ? <img src={(branding.favicon_url || branding.logo_url)!} alt="" style={{ height: branding.icon_size || 32, width: branding.icon_size || 32 }} className="shrink-0 rounded-lg object-contain" />
-                : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-600 text-white"><CalendarCheck size={17} /></span>}
+                : <BrandIcon size={32} />}
               <p className="truncate text-lg font-extrabold tracking-tight">{branding.app_name}</p>
             </div>
 

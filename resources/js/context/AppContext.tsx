@@ -24,7 +24,7 @@ type Ctx = {
   setBranding: (b: Branding) => void
 }
 
-const defaultBranding: Branding = { app_name: 'SchedulePro', primary_color: '#DC2626', logo_url: null, logo_size: 36, icon_size: 32, favicon_url: null }
+const defaultBranding: Branding = { app_name: 'BookMe21.com', primary_color: '#DC2626', logo_url: null, logo_size: 36, icon_size: 32, favicon_url: null }
 const AppContext = createContext<Ctx>(null as unknown as Ctx)
 export const useApp = () => useContext(AppContext)
 

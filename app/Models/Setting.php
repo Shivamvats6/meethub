@@ -103,7 +103,7 @@ class Setting extends Model
         }
 
         $encryption = $pick('smtp_encryption', 'tls');
-        $appName = self::get('app_name', config('app.name'));
+        $appName = self::get('app_name', \App\Support\Platform::name());
 
         config([
             'mail.default' => 'smtp',

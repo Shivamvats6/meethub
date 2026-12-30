@@ -6,7 +6,7 @@
 export type Tone = { id: string; name: string; hint: string }
 
 export const TONES: Tone[] = [
-  { id: 'meethub', name: 'MeetHub Signature', hint: 'Warm rising chime, our own sound' },
+  { id: 'meethub', name: 'BookMe21.com Signature', hint: 'Warm rising chime, our own sound' },
   { id: 'dew', name: 'Dew Drops', hint: 'Tiny glassy drops, light and fresh' },
   { id: 'glass', name: 'Glass Harmony', hint: 'Calm, airy and floating' },
   { id: 'marimba', name: 'Soft Marimba', hint: 'Cheerful, gentle wood notes' },

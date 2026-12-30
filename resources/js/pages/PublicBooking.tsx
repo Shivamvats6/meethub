@@ -1,3 +1,4 @@
+import BrandIcon from '../components/BrandIcon'
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react'
 import LegalFooter from '../components/LegalFooter'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -33,7 +34,7 @@ export function Shell({ children, wide = false }: { children: ReactNode; wide?: 
         <div className="mb-5 flex justify-center">
           {branding.logo_url
             ? <img src={branding.logo_url} alt={branding.app_name} style={{ height: branding.logo_size || 36 }} className="max-w-[240px] object-contain" />
-            : <span className="flex items-center gap-2 text-lg font-extrabold"><span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-white"><CalendarCheck size={18} /></span>{branding.app_name}</span>}
+            : <span className="flex items-center gap-2 text-lg font-extrabold"><BrandIcon size={34} />{branding.app_name}</span>}
         </div>
         {children}
         <LegalFooter />

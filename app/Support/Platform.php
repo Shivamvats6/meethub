@@ -10,6 +10,18 @@ class Platform
     public const OAUTH = ['google', 'zoom', 'microsoft', 'webex'];
 
     /** Site root (scheme + host, no workspace path). APP_URL when set, else the current request. */
+    /** Product name used in emails and as the default workspace name. */
+    public static function name(): string
+    {
+        try {
+            $n = trim((string) \App\Models\PlatformSetting::get('brand_name', ''));
+        } catch (\Throwable $e) {
+            $n = '';
+        }
+
+        return $n !== '' ? $n : 'BookMe21.com';
+    }
+
     /** Platform (super admin) branding: name, logo, favicon. Used on /super, the landing page and the central legal pages. */
     public static function branding(): array
     {
@@ -17,8 +29,8 @@ class Platform
         $fav = \App\Models\PlatformSetting::get('brand_favicon_path');
 
         return [
-            'name' => (string) \App\Models\PlatformSetting::get('brand_name', 'MeetHub'),
-            'logo_url' => $logo ? asset($logo) : null,
+            'name' => self::name(),
+            'logo_url' => $logo ? asset($logo) : asset('brand/bookme21-logo.png'),
             'favicon_url' => $fav ? asset($fav) : null,
             'logo_size' => (int) \App\Models\PlatformSetting::get('brand_logo_size', 36),
             'pwa_icon_url' => self::pwaIcon('icon-192.png'),
