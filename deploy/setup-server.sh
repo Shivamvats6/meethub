@@ -32,6 +32,10 @@ DB_NAME="${DB_NAME:-meethub_db}"
 DB_USER="${DB_USER:-meethub_user}"
 TENANT_PREFIX="${TENANT_PREFIX:-meethub_t_}"   # every customer database starts with this
 WEB_USER="www-data"
+WWW_ALIAS="${WWW_ALIAS:-0}"                      # 1 = also serve www.<DOMAIN> (needs a DNS A record for www too)
+SLUG="$(basename "$APP_DIR")"                    # used to keep cron/key names of two installs apart
+# "noreply@" mail domain: bookme21.com -> bookme21.com ; meethub.devobyte.in -> devobyte.in
+MAIL_DOMAIN="$DOMAIN"; [ "$(printf '%s' "$DOMAIN" | tr -cd . | wc -c)" -ge 2 ] && MAIL_DOMAIN="${DOMAIN#*.}"
 
 say()  { printf '\n\033[1;31m==> %s\033[0m\n' "$*"; }
 ok()   { printf '   \033[32m✓\033[0m %s\n' "$*"; }
@@ -151,7 +155,7 @@ CACHE_STORE=database
 FILESYSTEM_DISK=local
 
 MAIL_MAILER=log
-MAIL_FROM_ADDRESS="noreply@${DOMAIN#*.}"
+MAIL_FROM_ADDRESS="noreply@${MAIL_DOMAIN}"
 MAIL_FROM_NAME="BookMe21.com"
 ENV
   ok "Created .env"
@@ -211,6 +215,7 @@ if [ "$WS" = nginx ]; then
     SOCK="$(ls /run/php/php*-fpm.sock 2>/dev/null | sort -V | tail -1 || true)"
     if [ -z "$SOCK" ]; then apt-get install -y -qq "php${PHPV}-fpm"; systemctl enable --now "php${PHPV}-fpm"; SOCK="/run/php/php${PHPV}-fpm.sock"; fi
   fi
+  WWW_NAMES=""; [ "$WWW_ALIAS" = 1 ] && WWW_NAMES=" www.${DOMAIN}"
   CONF="/etc/nginx/sites-available/${DOMAIN}"
   # Certbot rewrites this file when it adds HTTPS, so only (re)write it if it is not there yet.
   if [ ! -f "$CONF" ]; then
@@ -218,7 +223,7 @@ if [ "$WS" = nginx ]; then
 server {
     listen 80;
     listen [::]:80;
-    server_name ${DOMAIN};
+    server_name ${DOMAIN}${WWW_NAMES};
     root ${APP_DIR}/public;
     index index.php;
     charset utf-8;
@@ -244,12 +249,14 @@ NGINX
   ln -sf "$CONF" "/etc/nginx/sites-enabled/${DOMAIN}"
   nginx -t && systemctl reload nginx
 else
+  WWW_APACHE=""; [ "$WWW_ALIAS" = 1 ] && WWW_APACHE="ServerAlias www.${DOMAIN}"
   a2enmod rewrite headers >/dev/null 2>&1 || true
   CONF="/etc/apache2/sites-available/${DOMAIN}.conf"
   if [ ! -f "$CONF" ]; then
   cat > "$CONF" <<APACHE
 <VirtualHost *:80>
     ServerName ${DOMAIN}
+    ${WWW_APACHE}
     DocumentRoot ${APP_DIR}/public
     <Directory ${APP_DIR}/public>
         AllowOverride All
@@ -272,11 +279,11 @@ fi
 
 # ---------------------------------------------------------------- 9. scheduler + SSL
 say "9/10  Scheduler (cron) and SSL"
-cat > /etc/cron.d/meethub <<CRON
-# meethub: reminders, workflows and queued jobs run through Laravel's scheduler
+cat > "/etc/cron.d/${SLUG}" <<CRON
+# ${SLUG}: reminders, workflows and queued jobs run through Laravel's scheduler
 * * * * * ${WEB_USER} cd ${APP_DIR} && $(command -v php) artisan schedule:run >> /dev/null 2>&1
 CRON
-chmod 644 /etc/cron.d/meethub
+chmod 644 "/etc/cron.d/${SLUG}"
 ok "Cron added (runs every minute)"
 
 SERVER_IP="$(curl -4 -fsS --max-time 8 https://api.ipify.org 2>/dev/null || true)"
@@ -288,7 +295,12 @@ if [ -n "$SERVER_IP" ] && [ "$DNS_IP" = "$SERVER_IP" ]; then
   fi
   MAILARG=(--register-unsafely-without-email); [ -n "${SSL_EMAIL:-}" ] && MAILARG=(-m "$SSL_EMAIL")
   PLUGIN=--nginx; [ "$WS" = apache ] && PLUGIN=--apache
-  if certbot "$PLUGIN" -d "$DOMAIN" --non-interactive --agree-tos "${MAILARG[@]}" --redirect; then
+  CERT_DOMAINS=(-d "$DOMAIN")
+  if [ "$WWW_ALIAS" = 1 ]; then
+    WWW_IP="$(getent ahostsv4 "www.$DOMAIN" 2>/dev/null | awk 'NR==1{print $1}' || true)"
+    if [ "$WWW_IP" = "$SERVER_IP" ]; then CERT_DOMAINS+=(-d "www.$DOMAIN"); else warn "www.$DOMAIN does not point to this server yet - certificate covers $DOMAIN only."; fi
+  fi
+  if certbot "$PLUGIN" "${CERT_DOMAINS[@]}" --non-interactive --agree-tos "${MAILARG[@]}" --redirect; then
     SSL_DONE=1; ok "HTTPS enabled for $DOMAIN"
   else warn "Certbot failed - the site works on http for now."; fi
 else
@@ -302,10 +314,10 @@ chown -R "$WEB_USER:$WEB_USER" storage bootstrap/cache
 
 # ---------------------------------------------------------------- 10. CI/CD key
 say "10/10 Key for GitHub Actions auto-deploy"
-KEY=/root/.ssh/meethub_actions
+KEY="/root/.ssh/${SLUG}_actions"
 mkdir -p /root/.ssh && chmod 700 /root/.ssh
 if [ ! -f "$KEY" ]; then
-  ssh-keygen -t ed25519 -N "" -C "github-actions-meethub" -f "$KEY" -q
+  ssh-keygen -t ed25519 -N "" -C "github-actions-${SLUG}" -f "$KEY" -q
   cat "$KEY.pub" >> /root/.ssh/authorized_keys
   chmod 600 /root/.ssh/authorized_keys
   ok "Created deploy key"
