@@ -106,7 +106,12 @@ class GuestNotifier
         };
 
         try {
-            Mail::to($b->host->email)->send(new WorkflowMail(strtr($subject, $map), strtr($body, $map)));
+            Mail::to($b->host->email)->send(new WorkflowMail(
+                strtr($subject, $map), strtr($body, $map),
+                replyAddress: $b->invitee_email, replyLabel: $b->invitee_name, // reply goes straight to the guest
+                ics: WorkflowRunner::ics($b, $kind === 'cancelled' ? 'CANCEL' : 'PUBLISH', 'host'),
+                icsMethod: $kind === 'cancelled' ? 'CANCEL' : 'PUBLISH',
+            ));
         } catch (\Throwable $e) {
             report($e);
         }
@@ -132,7 +137,12 @@ class GuestNotifier
 
         foreach ($emails as $to) {
             try {
-                Mail::to($to)->send(new WorkflowMail(strtr($subject, $map), strtr($body, $map)));
+                Mail::to($to)->send(new WorkflowMail(
+                    strtr($subject, $map), strtr($body, $map),
+                    senderName: $b->host->name, replyAddress: $b->host->email, replyLabel: $b->host->name,
+                    ics: WorkflowRunner::ics($b, str_starts_with($subject, 'Cancelled') ? 'CANCEL' : 'PUBLISH', 'invitee'),
+                    icsMethod: str_starts_with($subject, 'Cancelled') ? 'CANCEL' : 'PUBLISH',
+                ));
             } catch (\Throwable $e) {
                 report($e);
             }

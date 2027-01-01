@@ -129,7 +129,7 @@ class ContractPublicController extends Controller
     private function mail(string $to, string $subject, string $text): void
     {
         try {
-            Mail::to($to)->send(new WorkflowMail($subject, $text));
+            Mail::to($to)->send(WorkflowMail::business($subject, $text, 'View signed copy', $subject));
         } catch (\Throwable $e) {
             report($e); // never block the signature because of an email problem
         }

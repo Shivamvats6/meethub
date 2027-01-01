@@ -108,7 +108,7 @@ class ContractController extends Controller
             $text = "Hi {$contract->signer_name},\n\n{$biz['business_name']} has sent you \"{$contract->title}\" to review and sign online:\n\n{$contract->url()}\n\nThe link is valid until ".now()->addDays($days)->format('M j, Y').". If you have questions, just reply to this email.";
 
             try {
-                Mail::to($contract->signer_email)->send(new WorkflowMail("Please sign: {$contract->title}", $text));
+                Mail::to($contract->signer_email)->send(WorkflowMail::business("Please sign: {$contract->title}", $text, 'Review & sign', "Please review and sign"));
             } catch (\Throwable $e) {
                 report($e);
 

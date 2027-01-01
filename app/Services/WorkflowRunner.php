@@ -122,10 +122,42 @@ class WorkflowRunner
             return;
         }
 
+        $host = $workflow->audience === 'host';
+        $icsTriggers = ['booking_confirmed' => 'PUBLISH', 'booking_rescheduled' => 'PUBLISH', 'booking_cancelled' => 'CANCEL', 'before_meeting' => 'PUBLISH'];
+        $method = $icsTriggers[$workflow->trigger] ?? null;
+
         Mail::to($to)->send(new WorkflowMail(
             subject: self::render($workflow->subject, $data),
             bodyText: self::render($workflow->body, $data),
+            // Guests hear from the host by name; the host's own alerts come from the platform and replies go to the guest.
+            senderName: $host ? null : $booking->host->name,
+            replyAddress: $host ? $booking->invitee_email : $booking->host->email,
+            replyLabel: $host ? $booking->invitee_name : $booking->host->name,
+            ics: $method ? self::ics($booking, $method, $host ? 'host' : 'invitee') : null,
+            icsMethod: $method ?? 'PUBLISH',
         ));
+    }
+
+    /** Calendar file for a booking (same UID every time, so a reschedule / cancel updates the entry). */
+    public static function ics(Booking $b, string $method = 'PUBLISH', string $audience = 'invitee'): string
+    {
+        $b->loadMissing(['eventType', 'host']);
+        $d = self::mergeData($b, $audience);
+        $who = $audience === 'host' ? $b->invitee_name : $b->host->name;
+        $host = parse_url(url('/'), PHP_URL_HOST) ?: 'bookme21.com';
+
+        return \App\Support\Ics::build([
+            'uid' => $b->uuid.'@'.$host,
+            'start' => $b->starts_at->getTimestamp(),
+            'end' => ($b->ends_at ?? $b->starts_at->copy()->addMinutes((int) $b->eventType->duration_minutes))->getTimestamp(),
+            'title' => $b->eventType->name.' with '.$who,
+            'description' => trim(($d['meeting_link'] ? 'Join: '.$d['meeting_link']."\n" : '').'Manage: '.$d['manage_link']),
+            'location' => $d['location'],
+            'url' => $d['meeting_link'] ?: null,
+            'organizer_name' => $b->host->name,
+            'organizer_email' => $b->host->email,
+            'sequence' => (int) ($b->reschedule_count ?? 0),
+        ], $method, (string) Setting::get('app_name', \App\Support\Platform::name()));
     }
 
     /** @return array<string,string> */

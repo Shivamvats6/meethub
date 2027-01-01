@@ -126,7 +126,7 @@ class InvoiceController extends Controller
         $text = "Hi {$invoice->client_name},\n\n{$biz['business_name']} has sent you invoice {$invoice->number} for {$this->money($invoice->total, $invoice->currency)}, due {$due}.\n\nView and print it here:\n{$invoice->url()}".($biz['payment_instructions'] !== '' ? "\n\nHow to pay:\n{$biz['payment_instructions']}" : '');
 
         try {
-            Mail::to($invoice->client_email)->send(new WorkflowMail("Invoice {$invoice->number} from {$biz['business_name']}", $text));
+            Mail::to($invoice->client_email)->send(WorkflowMail::business("Invoice {$invoice->number} from {$biz['business_name']}", $text, 'View & pay invoice', "Invoice {$invoice->number}"));
         } catch (\Throwable $e) {
             report($e);
 
@@ -327,7 +327,7 @@ class InvoiceController extends Controller
     private function mailQuiet(string $to, string $subject, string $text): void
     {
         try {
-            Mail::to($to)->send(new WorkflowMail($subject, $text));
+            Mail::to($to)->send(WorkflowMail::business($subject, $text, 'View invoice', $subject));
         } catch (\Throwable $e) {
             report($e);
         }

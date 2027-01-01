@@ -60,7 +60,7 @@ class InvoiceSettler
 
         if ($recorded && $recorded->status === 'paid') {
             try {
-                Mail::to($recorded->client_email)->send(new WorkflowMail("Payment received: {$recorded->number}", "Hi {$recorded->client_name},\n\nWe received your payment for invoice {$recorded->number}. Thank you!\n\n{$recorded->url()}"));
+                Mail::to($recorded->client_email)->send(WorkflowMail::business("Payment received: {$recorded->number}", "Hi {$recorded->client_name},\n\nWe received your payment for invoice {$recorded->number}. Thank you!\n\n{$recorded->url()}"));
             } catch (\Throwable $e) {
                 report($e);
             }
