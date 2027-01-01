@@ -48,6 +48,7 @@ use Illuminate\Support\Facades\Route;
 */
 Route::get('/', [SiteController::class, 'home']);
 Route::post('/contact', [SiteController::class, 'lead'])->middleware('throttle:5,10');
+Route::get('/login', [SiteController::class, 'login']);
 Route::get('/signup', [SignupController::class, 'page']);
 Route::post('/signup/code', [SignupController::class, 'code'])->middleware('throttle:5,1');
 Route::post('/signup', [SignupController::class, 'store'])->middleware('throttle:4,60');

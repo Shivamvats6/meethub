@@ -212,9 +212,8 @@
         @if($sec['contact'])<a href="#contact">Contact</a>@endif
     </nav>
     <div class="nav-cta">
-        <button class="btn btn-white btn-sm" type="button" data-open="ws">Sign in</button>
-        @if(!empty($billingLive))<a class="btn btn-red btn-sm" href="{{ url('/signup') }}">Start free trial</a>
-        @elseif($sec['contact'])<a class="btn btn-red btn-sm" href="#contact">{{ $c['hero']['primary_label'] }}</a>@endif
+        <a class="btn btn-white btn-sm" href="{{ url('/login') }}">Log in</a>
+        <a class="btn btn-red btn-sm" href="{{ url('/signup') }}">Sign up{{ !empty($billingLive) ? ' free' : '' }}</a>
     </div>
     <button class="burger" id="burger" type="button" aria-label="Menu"><span></span></button>
 </div></header>
@@ -224,7 +223,8 @@
     @if($sec['steps'])<a href="#steps">How it works</a>@endif
     @if($sec['faq'])<a href="#faq">FAQ</a>@endif
     @if($sec['contact'])<a href="#contact">Contact</a>@endif
-    <a href="#" data-open="ws">Sign in to your workspace</a>
+    <a href="{{ url('/login') }}">Log in</a>
+    <a href="{{ url('/signup') }}" style="color:var(--red)">Sign up{{ !empty($billingLive) ? ' free' : '' }}</a>
 </div>
 
 <main>
@@ -373,23 +373,12 @@
         </div>
         <div><h4>Product</h4><ul><li><a href="#features">Features</a></li>@if($sec['showcase'])<li><a href="#showcase">Screenshots</a></li>@endif @if($sec['faq'])<li><a href="#faq">FAQ</a></li>@endif</ul></div>
         <div><h4>Legal</h4><ul><li><a href="{{ url('/privacy-policy') }}">Privacy Policy</a></li><li><a href="{{ url('/terms-and-conditions') }}">Terms &amp; Conditions</a></li></ul></div>
-        <div><h4>Get in touch</h4><ul>@if($sec['contact'])<li><a href="#contact">Contact us</a></li>@endif<li><a href="#" data-open="ws">Sign in</a></li></ul></div>
+        <div><h4>Get in touch</h4><ul>@if($sec['contact'])<li><a href="#contact">Contact us</a></li>@endif<li><a href="{{ url('/login') }}">Log in</a></li><li><a href="{{ url('/signup') }}">Sign up</a></li></ul></div>
     </div>
     <div class="fb"><span>&copy; {{ date('Y') }} {{ $name }}. All rights reserved.</span><a class="by" href="https://devobyte.com" target="_blank" rel="noopener">Made by <b>Devobyte</b></a></div>
 </div></footer>
 
-<div class="modal" id="ws" role="dialog" aria-modal="true" aria-labelledby="wsT">
-    <form class="mc" id="wsForm">
-        <h3 id="wsT">Sign in</h3>
-        <p>Use your work email and password. We will open your company workspace automatically.</p>
-        <label class="f">Email<input class="wsin" id="wsEmail" type="email" required autocomplete="username" autocapitalize="off" placeholder="you@company.com"></label>
-        <label class="f">Password<input class="wsin" id="wsPass" type="password" required autocomplete="current-password" placeholder="Your password"></label>
-        <label style="display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--soft)"><input id="wsRem" type="checkbox" checked style="flex:none;width:auto"> Keep me signed in</label>
-        <div id="wsErr" style="color:#b91c1c;font-size:13.5px;font-weight:600;margin-top:12px;display:none"></div>
-        <div id="wsPick" style="display:none;margin-top:14px"><p style="margin-bottom:8px;font-weight:700">Choose your workspace</p></div>
-        <div style="display:flex;gap:10px;margin-top:18px"><button class="btn btn-red" id="wsGo" style="flex:1" type="submit">Sign in</button><button class="btn btn-white" type="button" data-close>Cancel</button></div>
-    </form>
-</div>
+
 
 
 <script>
@@ -409,25 +398,6 @@
       cap.textContent=t.dataset.text;url.textContent=host+'/'+t.dataset.title.toLowerCase().replace(/[^a-z0-9]+/g,'-');
       if(window.innerWidth<=980)t.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});
     })})}
-  // sign-in modal
-  var m=$('#ws');function open(){m.classList.add('open');setTimeout(function(){$('#wsEmail').focus()},50)}function close(){m.classList.remove('open')}
-  $$('[data-open="ws"]').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();dr.classList.remove('open');open()})});
-  $$('[data-close]').forEach(function(b){b.addEventListener('click',close)});m.addEventListener('click',function(e){if(e.target===m)close()});document.addEventListener('keydown',function(e){if(e.key==='Escape')close()});
-  $('#wsForm').addEventListener('submit',function(e){e.preventDefault();
-    var err=$('#wsErr'),pick=$('#wsPick'),go=$('#wsGo');err.style.display='none';pick.style.display='none';
-    go.disabled=true;go.textContent='Signing in...';
-    fetch('/find-workspace',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':$('meta[name=csrf-token]').content},body:JSON.stringify({email:$('#wsEmail').value.trim(),password:$('#wsPass').value,remember:$('#wsRem').checked})})
-      .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
-      .then(function(x){
-        if(!x.ok){err.textContent=(x.j&&x.j.message)||'Something went wrong. Please try again.';err.style.display='block';return}
-        var w=x.j.workspaces||[];
-        if(w.length===1){location.href=w[0].url;return}
-        pick.innerHTML='<p style="margin-bottom:8px;font-weight:700">Choose your workspace</p>';
-        w.forEach(function(it){var b=document.createElement('button');b.type='button';b.className='wspick';b.textContent=it.name;b.addEventListener('click',function(){location.href=it.url});pick.appendChild(b)});
-        pick.style.display='block';
-      })
-      .catch(function(){err.textContent='Network error. Please try again.';err.style.display='block'})
-      .then(function(){go.disabled=false;go.textContent='Sign in'})});
   // contact form
   var f=$('#leadForm');if(f){var msg=$('#leadMsg');f.addEventListener('submit',function(e){e.preventDefault();
     if(!f.checkValidity()){f.reportValidity();return}

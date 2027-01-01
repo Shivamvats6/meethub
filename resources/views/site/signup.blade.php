@@ -1,57 +1,47 @@
-@php
-    $name = $brand['name'];
-    $favicon = $brand['favicon_url'] ?: \App\Support\Platform::pwaIcon('favicon-32.png');
-    $sym = fn ($c) => ['INR' => '₹', 'USD' => '$', 'EUR' => '€', 'GBP' => '£'][$c] ?? ($c.' ');
-@endphp
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="csrf-token" content="{{ csrf_token() }}">
-<title>Start your free trial · {{ $name }}</title>
-<link rel="icon" href="{{ $favicon }}">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<style>
-:root{--red:#dc2626;--red-d:#b91c1c;--red-l:#fff1f2;--red-m:#fecdd3;--ink:#0f172a;--soft:#475569;--line:#e2e8f0}
-*{box-sizing:border-box;margin:0}body{font-family:Inter,system-ui,sans-serif;color:var(--ink);background:linear-gradient(180deg,#fff1f2,#fff 360px);line-height:1.55;-webkit-font-smoothing:antialiased}
-a{color:var(--red);font-weight:600}.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
-header{padding:22px 0}header a.logo{display:inline-flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:800;font-size:20px}header img{height:36px}
-h1{font-size:clamp(28px,5vw,44px);letter-spacing:-.03em;font-weight:800;text-align:center;margin-top:18px}.sub{text-align:center;color:var(--soft);margin:10px auto 0;max-width:560px}
+@extends('site.auth-layout')
+@section('title', 'Create your account')
+@section('boxw', '560px')
+@section('tagline', 'Start booking in minutes.')
+@section('sub', 'Create your workspace, share your booking link and let clients schedule, sign and pay.')
+@section('css')
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+.sub{text-align:center;color:var(--soft);margin:10px auto 0;max-width:560px}
 .tog{display:flex;justify-content:center;gap:4px;margin:26px auto 22px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px;width:max-content;max-width:100%}
-.tog button{border:0;background:none;padding:9px 18px;border-radius:999px;font:inherit;font-weight:700;font-size:14px;color:var(--soft);cursor:pointer}.tog button.on{background:var(--red);color:#fff}
+.tog button{border:0;background:none;padding:9px 18px;border-radius:999px;font:inherit;font-weight:700;font-size:14px;color:var(--soft);cursor:pointer}
+.tog button.on{background:var(--red);color:#fff}
 .plans{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
 .plan{background:#fff;border:2px solid var(--line);border-radius:22px;padding:24px;cursor:pointer;text-align:left;font:inherit;position:relative;transition:.2s}
-.plan:hover{transform:translateY(-3px);box-shadow:0 18px 40px -24px rgba(15,23,42,.4)}.plan.on{border-color:var(--red);box-shadow:0 0 0 4px var(--red-l)}
+.plan:hover{transform:translateY(-3px);box-shadow:0 18px 40px -24px rgba(15,23,42,.4)}
+.plan.on{border-color:var(--red);box-shadow:0 0 0 4px var(--red-l)}
 .plan .pop{position:absolute;top:-11px;right:18px;background:var(--red);color:#fff;font-size:11px;font-weight:800;padding:3px 10px;border-radius:99px}
-.plan b{font-size:18px}.plan .pr{font-size:32px;font-weight:800;letter-spacing:-.03em;margin:8px 0 2px}.plan .pr small{font-size:14px;color:var(--soft);font-weight:600}
-.plan p{color:var(--soft);font-size:14px}.plan ul{list-style:none;padding:0;margin:14px 0 0;font-size:14px}.plan li{padding:3px 0 3px 22px;position:relative}.plan li:before{content:"✓";position:absolute;left:0;color:var(--red);font-weight:800}
-form{background:#fff;border:1px solid var(--line);border-radius:24px;padding:28px;margin:30px auto 60px;max-width:560px;box-shadow:0 24px 60px -36px rgba(15,23,42,.45)}
-label{display:block;font-size:13.5px;font-weight:700;margin-bottom:14px}label span.h{font-weight:500;color:var(--soft)}
-input{width:100%;margin-top:6px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;font-size:16px;background:#fff}input:focus{outline:2px solid var(--red-m);border-color:var(--red)}
-.slug{display:flex;align-items:center;border:1px solid var(--line);border-radius:12px;margin-top:6px;overflow:hidden}.slug i{font-style:normal;padding:0 0 0 14px;color:var(--soft);font-size:14px;white-space:nowrap}.slug input{border:0;margin:0;border-radius:0;padding-left:2px}.slug input:focus{outline:0}
-.go{width:100%;border:0;background:var(--red);color:#fff;font:inherit;font-weight:800;padding:14px;border-radius:14px;cursor:pointer;font-size:16px;box-shadow:0 10px 24px -8px rgba(220,38,38,.55)}.go:disabled{opacity:.6}
-.err{background:#fef2f2;color:#991b1b;border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:14px;display:none}.hp{position:absolute;left:-9999px}
+.plan b{font-size:18px}
+.plan .pr{font-size:32px;font-weight:800;letter-spacing:-.03em;margin:8px 0 2px}
+.plan .pr small{font-size:14px;color:var(--soft);font-weight:600}
+.plan p{color:var(--soft);font-size:14px}
+.plan ul{list-style:none;padding:0;margin:14px 0 0;font-size:14px}
+.plan li{padding:3px 0 3px 22px;position:relative}
+.plan li:before{content:"✓";position:absolute;left:0;color:var(--red);font-weight:800}
 .soon{max-width:520px;margin:50px auto;background:#fff;border:1px solid var(--line);border-radius:24px;padding:40px;text-align:center}
-.otp{display:flex;justify-content:center;gap:8px;margin:18px 0 6px}.otp input{width:46px;height:56px;margin:0;text-align:center;font-size:24px;font-weight:800;padding:0;border-radius:14px;background:#f8fafc}.otp input.f{border-color:var(--red);background:#fff}
-.back,.rs{display:block;margin:14px auto 0;background:none;border:0;font:inherit;font-weight:700;font-size:14px;color:var(--soft);cursor:pointer}.rs{color:var(--red)}.rs:disabled{color:#94a3b8;cursor:default}
-.ok{background:#ecfdf5;color:#065f46;border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:6px;text-align:center}.gold{height:3px;border-radius:3px;background:linear-gradient(90deg,#7f1d1d,#dc2626,#d4af37);margin:-28px -28px 24px;border-radius:24px 24px 0 0}
+.otp{display:flex;justify-content:center;gap:8px;margin:18px 0 6px}
+.otp input{width:46px;height:56px;margin:0;text-align:center;font-size:24px;font-weight:800;padding:0;border-radius:14px;background:#f8fafc}
+.otp input.f{border-color:var(--red);background:#fff}
+.back,.rs{display:block;margin:14px auto 0;background:none;border:0;font:inherit;font-weight:700;font-size:14px;color:var(--soft);cursor:pointer}
+.rs{color:var(--red)}
+.rs:disabled{color:#94a3b8;cursor:default}
+.ok{background:#ecfdf5;color:#065f46;border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:6px;text-align:center}
 @media(max-width:520px){.otp input{width:42px;height:52px}}
-@media(max-width:520px){form{padding:20px;border-radius:20px}.plan{padding:20px}}
-</style>
-</head>
-<body>
-<header><div class="wrap"><a class="logo" href="{{ url('/') }}">@if($brand['logo_url'])<img src="{{ $brand['logo_url'] }}" alt="{{ $name }}">@else{{ $name }}@endif</a></div></header>
-<main class="wrap">
+.plans{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+@endsection
+@section('content')
+
 @if(! $live)
-    <div class="soon"><h1 style="margin:0;font-size:28px">Sign-ups open soon</h1><p class="sub">We are getting ready to welcome new teams. Please check back shortly.</p><p style="margin-top:22px"><a href="{{ url('/') }}">← Back to home</a></p></div>
+    <div class="card" style="text-align:center"><h1>Sign-ups open soon</h1><p class="lead" style="margin-bottom:0">We are getting ready to welcome new teams. Please check back shortly.</p><p style="margin-top:22px"><a href="{{ url('/') }}">← Back to home</a></p></div>
 @else
-    <h1>Start your {{ $trialDays }}-day free trial</h1>
-    <p class="sub">No payment today. Pick a plan, create your workspace and start booking. Pay only when your trial ends.</p>
+    <h1 style="font-size:30px">Start your {{ $trialDays }}-day free trial</h1>
+    <p class="lead">No payment today. Pick a plan, create your workspace and start booking. Pay only when your trial ends.</p>
     <div class="tog" id="tog"></div>
     <div class="plans" id="plans"></div>
-    <form id="f" autocomplete="on">
+    <form id="f" class="card" autocomplete="on" style="margin-top:22px">
         <div class="gold"></div>
         <div class="err" id="err"></div>
         <div id="s1">
@@ -63,7 +53,7 @@ input{width:100%;margin-top:6px;border:1px solid var(--line);border-radius:12px;
         <label>Password <span class="h">(min 8 characters)</span><input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
         <p style="font-size:13px;color:var(--soft);text-align:center;margin:0 0 14px">By continuing you agree to our <a href="{{ url('/terms-and-conditions') }}" target="_blank" rel="noopener">Terms and Conditions</a> and <a href="{{ url('/privacy-policy') }}" target="_blank" rel="noopener">Privacy Policy</a>.</p>
         <button class="go" id="go">Continue</button>
-        <p style="text-align:center;margin-top:14px;font-size:14px;color:var(--soft)">Already have a workspace? <a href="{{ url('/') }}">Sign in</a></p>
+        <p style="text-align:center;margin-top:14px;font-size:14px;color:var(--soft)">Already have an account? <a href="{{ url('/login') }}">Log in</a></p>
         </div>
         <div id="s2" style="display:none">
             <h2 style="font-size:22px;letter-spacing:-.02em;text-align:center">Verify your email</h2>
@@ -113,6 +103,5 @@ async function create(){if(code.length!==6||$('go2').dataset.busy)return;const g
  catch(x){show(x.message);delete go.dataset.busy;go.textContent='Create my workspace';if(x.field&&x.field!=='code'){$('s2').style.display='none';$('s1').style.display='block'}else fill('');}}
 </script>
 @endif
-</main>
-<footer style="text-align:center;padding:0 20px 36px;font-size:13px;color:#94a3b8">&copy; {{ date('Y') }} {{ $name }} &middot; <a href="{{ url('/privacy-policy') }}">Privacy Policy</a> &middot; <a href="{{ url('/terms-and-conditions') }}">Terms &amp; Conditions</a></footer>
-</body></html>
+
+@endsection

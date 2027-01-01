@@ -24,6 +24,12 @@ class SiteController extends Controller
         ]);
     }
 
+    /** Public "Log in" page: finds the person's workspace from email + password (or sends them to their workspace address). */
+    public function login(): View
+    {
+        return view('site.login', ['brand' => Platform::branding()]);
+    }
+
     public function lead(Request $request): JsonResponse
     {
         // Hidden field that real visitors never fill; bots usually do.

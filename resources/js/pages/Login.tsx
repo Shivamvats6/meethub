@@ -54,6 +54,7 @@ export default function Login() {
             <PrimaryButton busy={busy}>Sign in</PrimaryButton>
           </form>
           <button type="button" onClick={() => setMode('code')} className="mx-auto mt-5 block text-sm font-bold text-ink-soft hover:text-brand-600">Email me a sign-in code instead</button>
+          <p className="mt-4 text-center text-sm text-ink-soft">New here? <a href="/signup" className="font-bold text-brand-600 hover:underline">Create your free account</a></p>
           <p className="mt-4 text-center text-xs leading-relaxed text-ink-mute">By signing in you agree to our <a href="/terms-and-conditions" target="_blank" rel="noreferrer" className="font-bold underline">Terms</a> and <a href="/privacy-policy" target="_blank" rel="noreferrer" className="font-bold underline">Privacy Policy</a>, including how Google data is used.</p>
         </AuthCard>
       )}
