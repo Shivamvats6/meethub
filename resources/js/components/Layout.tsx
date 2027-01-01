@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart3, Bell, CalendarCheck, Check, CalendarDays, ChevronDown, Download, FileSignature, FileText,
-  Compass, GitBranch, Grid2x2, Home, Layers, Link2, LogOut, Plug, Plus, Search, Settings, Share, Sparkles, Users, UserSquare2, WifiOff, X, Zap,
+  CreditCard, Compass, GitBranch, Grid2x2, Home, Layers, Link2, LogOut, Plug, Plus, Search, Settings, Share, Sparkles, Users, UserSquare2, WifiOff, X, Zap,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import AiChat from './AiChat'
@@ -15,7 +15,7 @@ import NotificationBell from './NotificationBell'
 import ProductTour, { tourSeen } from './ProductTour'
 import { useInstall, useOnline } from '../lib/pwa'
 
-type NavItem = { to: string; label: string; short: string; icon: typeof Home; end?: boolean; admin?: boolean }
+type NavItem = { to: string; label: string; short: string; icon: typeof Home; end?: boolean; admin?: boolean; billing?: boolean }
 
 const nav: NavItem[] = [
   { to: '/', label: 'Dashboard', short: 'Home', icon: Home, end: true },
@@ -31,6 +31,7 @@ const nav: NavItem[] = [
   { to: '/workflows', label: 'Workflows', short: 'Flows', icon: Zap, admin: true },
   { to: '/integrations', label: 'Integrations', short: 'Apps', icon: Plug },
   { to: '/addons', label: 'Add-ons', short: 'Add-ons', icon: Sparkles, admin: true },
+  { to: '/billing', label: 'Plan & billing', short: 'Billing', icon: CreditCard, admin: true, billing: true },
   { to: '/settings', label: 'Settings', short: 'Settings', icon: Settings, admin: true },
 ]
 
@@ -80,8 +81,8 @@ function Logo() {
 }
 
 function Sidebar() {
-  const { user } = useApp()
-  const items = nav.filter((n) => !n.admin || user?.role === 'admin')
+  const { user, branding } = useApp()
+  const items = nav.filter((n) => (!n.admin || user?.role === 'admin') && (!n.billing || branding.billing_live))
   const { link, copied, copy } = useCopyLink()
 
   return (
@@ -131,8 +132,8 @@ function Sidebar() {
 }
 
 function Rail() {
-  const { user } = useApp()
-  const items = nav.filter((n) => !n.admin || user?.role === 'admin')
+  const { user, branding } = useApp()
+  const items = nav.filter((n) => (!n.admin || user?.role === 'admin') && (!n.billing || branding.billing_live))
   const { copied, copy } = useCopyLink()
   return (
     <div className="flex h-full flex-col items-center gap-3 py-4">
@@ -207,10 +208,10 @@ function TabBar({ onAdd, onMore, moreActive }: { onAdd: () => void; onMore: () =
 
 /** Phone: "More" bottom sheet = app launcher grid + quick actions. */
 function MoreSheet({ onClose }: { onClose: () => void }) {
-  const { user, logout } = useApp()
+  const { user, logout, branding } = useApp()
   const navigate = useNavigate()
   const { link, copied, copy } = useCopyLink()
-  const items = nav.filter((n) => !TAB_ROUTES.includes(n.to) && (!n.admin || user?.role === 'admin'))
+  const items = nav.filter((n) => !TAB_ROUTES.includes(n.to) && (!n.admin || user?.role === 'admin') && (!n.billing || branding.billing_live))
   if (!user) return null
   return (
     <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="More">
@@ -386,6 +387,12 @@ export default function Layout() {
         </header>
 
         {impersonating && <div className="bg-amber-100 px-4 py-1.5 text-center text-xs font-bold text-amber-900">Support session: you are signed in as this workspace's admin.</div>}
+        {user?.role === 'admin' && branding.billing_live && branding.trial_days_left != null && branding.trial_days_left <= 7 && (
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-brand-600 px-4 py-2 text-center text-xs font-bold text-white sm:text-sm">
+            {branding.trial_days_left >= 0 ? `Your free trial ends in ${branding.trial_days_left} day${branding.trial_days_left === 1 ? '' : 's'}.` : 'Your free trial has ended.'}
+            <NavLink to="/billing" className="rounded-full bg-white px-3 py-0.5 text-brand-700">Choose a plan</NavLink>
+          </div>
+        )}
         <main className="flex-1 overflow-y-auto overscroll-contain p-4 pb-28 sm:p-6 md:pb-6">
           <div key={pathname} className="page-in">
             <Outlet />

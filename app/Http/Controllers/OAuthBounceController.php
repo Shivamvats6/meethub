@@ -20,6 +20,11 @@ class OAuthBounceController extends Controller
     {
         $parsed = TenantRules::parseState((string) $request->query('state', ''));
 
+        // Platform-admin "Sign in with Google" uses the reserved name `super` as its workspace.
+        if ($parsed && $provider === 'google' && $parsed['slug'] === 'super' && $parsed['purpose'] === 'login') {
+            return redirect('/super/auth/google/callback?'.http_build_query(Arr::only($request->query(), ['code', 'state', 'error', 'error_description', 'scope'])));
+        }
+
         if (! $parsed || ! Tenant::where('slug', $parsed['slug'])->exists()) {
             return response()->view('workspace-missing', ['message' => 'This sign-in link is invalid or has expired. Please go back and try again.'], 400);
         }

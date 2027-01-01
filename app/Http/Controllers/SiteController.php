@@ -14,7 +14,14 @@ class SiteController extends Controller
 {
     public function home(): View
     {
-        return view('site.home', ['c' => Site::content(), 'brand' => Platform::branding()]);
+        $live = \App\Services\Billing\SubscriptionBilling::live();
+
+        return view('site.home', [
+            'c' => Site::content(), 'brand' => Platform::branding(),
+            'billingLive' => $live,
+            'plans' => $live ? \App\Services\Billing\SubscriptionBilling::plans() : [],
+            'trialDays' => \App\Services\Billing\SubscriptionBilling::trialDays(),
+        ]);
     }
 
     public function lead(Request $request): JsonResponse

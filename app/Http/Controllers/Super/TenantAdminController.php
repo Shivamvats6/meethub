@@ -101,6 +101,13 @@ class TenantAdminController extends Controller
             ],
             'url' => $this->workspaceUrl($tenant),
             'usage' => $usage,
+            'orders' => \App\Models\BillingOrder::with('plan:id,name')->where('tenant_id', $tenant->id)->orderByDesc('id')->limit(20)->get()->map(fn ($o) => [
+                'id' => $o->id, 'plan' => $o->plan?->name, 'period' => $o->period, 'amount' => (float) $o->amount, 'discount' => (float) $o->discount,
+                'currency' => $o->currency, 'gateway' => $o->gateway, 'status' => $o->status, 'at' => ($o->paid_at ?? $o->created_at)?->toDateTimeString(),
+            ]),
+            'activity' => \App\Models\AdminAudit::where('tenant_id', $tenant->id)->orderByDesc('id')->limit(15)->get()->map(fn ($a) => ['id' => $a->id, 'action' => $a->action, 'detail' => $a->detail, 'admin' => $a->admin_email, 'at' => $a->created_at?->toDateTimeString()]),
+            'reminders' => \Illuminate\Support\Facades\DB::connection('central')->table('billing_reminders')->where('tenant_id', $tenant->id)->orderByDesc('id')->limit(8)->get(['kind', 'email', 'sent', 'created_at']),
+            'plans' => \App\Models\Plan::orderBy('sort')->get(['id', 'name']),
             'payments' => $tenant->payments->map(fn (TenantPayment $p) => [
                 'id' => $p->id, 'amount' => $p->amount, 'currency' => $p->currency, 'paid_on' => $p->paid_on?->format('Y-m-d'),
                 'method' => $p->method, 'reference' => $p->reference, 'months_added' => $p->months_added,
@@ -121,6 +128,7 @@ class TenantAdminController extends Controller
         ]);
 
         $tenant->update($d);
+        \App\Models\AdminAudit::record('customer.update', $tenant->id, 'details saved'.(isset($d['valid_until']) ? ', end date '.$d['valid_until'] : ''));
 
         return response()->json(['tenant' => $this->present($tenant->fresh())]);
     }
@@ -149,6 +157,7 @@ class TenantAdminController extends Controller
         }
 
         $tenant->update(['status' => $d['status']]);
+        \App\Models\AdminAudit::record('customer.'.$d['status'], $tenant->id, $tenant->name);
 
         return response()->json(['tenant' => $this->present($tenant->fresh())]);
     }
@@ -179,6 +188,7 @@ class TenantAdminController extends Controller
         ]);
 
         $tenant->update(['valid_until' => $until, 'status' => Tenant::ACTIVE]);
+        \App\Models\AdminAudit::record('payment.add', $tenant->id, strtoupper($d['currency']).' '.$d['amount'].', +'.$d['months'].' mo');
 
         return response()->json(['tenant' => $this->present($tenant->fresh()), 'valid_until' => $until]);
     }
@@ -196,7 +206,46 @@ class TenantAdminController extends Controller
             return $u->email;
         });
 
+        \App\Models\AdminAudit::record('admin.password_reset', $tenant->id, $email);
+
         return response()->json(['ok' => true, 'email' => $email]);
+    }
+
+    /** Move a customer to another plan / period by hand (no payment taken). */
+    public function changePlan(Request $request, Tenant $tenant): JsonResponse
+    {
+        $d = $request->validate(['plan_id' => 'required|integer|exists:central.plans,id', 'period' => 'nullable|in:monthly,yearly,lifetime', 'is_trial' => 'sometimes|boolean']);
+        $tenant->update(['plan_id' => $d['plan_id'], 'billing_period' => $d['period'] ?? $tenant->billing_period, 'is_trial' => $d['is_trial'] ?? $tenant->is_trial]);
+        \App\Models\AdminAudit::record('plan.change', $tenant->id, 'plan #'.$d['plan_id'].($d['period'] ?? '' ? ', '.$d['period'] : ''));
+
+        return response()->json(['tenant' => $this->present($tenant->fresh())]);
+    }
+
+    /** Give extra days (trial extension or goodwill) and re-open an expired workspace. */
+    public function extend(Request $request, Tenant $tenant): JsonResponse
+    {
+        $d = $request->validate(['days' => 'required|integer|min:1|max:365']);
+        $from = $tenant->valid_until && $tenant->valid_until->gte(now()->startOfDay()) ? $tenant->valid_until->copy() : now()->startOfDay();
+        $until = $from->addDays((int) $d['days'])->format('Y-m-d');
+        $tenant->update(['valid_until' => $until, 'status' => $tenant->status === 'suspended' ? 'suspended' : Tenant::ACTIVE]);
+        \App\Models\AdminAudit::record('days.extend', $tenant->id, '+'.$d['days'].' days, until '.$until);
+
+        return response()->json(['tenant' => $this->present($tenant->fresh())]);
+    }
+
+    /** Send the renewal email right now. */
+    public function remind(Tenant $tenant): JsonResponse
+    {
+        if (! \App\Support\PlatformMailer::configured()) {
+            throw ValidationException::withMessages(['email' => 'Set up the email server in Platform settings first.']);
+        }
+        $ok = app(\App\Services\Billing\RenewalReminders::class)->send($tenant, 'manual');
+        \App\Models\AdminAudit::record('reminder.send', $tenant->id, $ok ? 'sent' : 'failed');
+        if (! $ok) {
+            throw ValidationException::withMessages(['email' => 'The email could not be sent. Check the contact email and the email server.']);
+        }
+
+        return response()->json(['ok' => true]);
     }
 
     public function migrate(Tenant $tenant, TenantProvisioner $provisioner): JsonResponse
@@ -215,6 +264,7 @@ class TenantAdminController extends Controller
         URL::forceRootUrl(Platform::baseUrl());
         $url = URL::temporarySignedRoute('tenant.impersonate', now()->addSeconds(60), ['tenant' => $tenant->slug, 'user' => $adminId]);
         URL::forceRootUrl(null);
+        \App\Models\AdminAudit::record('impersonate', $tenant->id, 'opened as admin');
 
         return response()->json(['url' => $url]);
     }
@@ -230,6 +280,7 @@ class TenantAdminController extends Controller
             throw ValidationException::withMessages(['confirm_slug' => 'Suspend the workspace first, then delete it.']);
         }
 
+        \App\Models\AdminAudit::record('customer.delete', $tenant->id, $tenant->name.' ('.$tenant->slug.')');
         $dropped = $provisioner->delete($tenant);
 
         return response()->json(['ok' => true, 'database_dropped' => $dropped]);
@@ -252,6 +303,7 @@ class TenantAdminController extends Controller
             'valid_until' => $t->valid_until?->format('Y-m-d'), 'days_left' => $days,
             'contact_name' => $t->contact_name, 'contact_email' => $t->contact_email, 'contact_phone' => $t->contact_phone,
             'created_at' => $t->created_at?->toDateTimeString(),
+            'plan' => $t->plan?->name, 'is_trial' => (bool) $t->is_trial, 'billing_period' => $t->billing_period,
         ];
     }
 }

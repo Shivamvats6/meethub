@@ -58,7 +58,7 @@ class ResolveTenant
 
         // Suspended / expired: the app shell still loads (so it can explain), but the data API is closed.
         // Payment webhooks keep working so money already paid is never lost.
-        if ($reason && $request->is('*/api/*') && ! $request->is('*/api/branding')) {
+        if ($reason && $request->is('*/api/*') && ! $request->is('*/api/branding') && ! $request->is('*/api/billing/public*')) {
             return response()->json([
                 'message' => $reason === 'expired' ? 'This workspace subscription has expired.' : 'This workspace is currently inactive.',
                 'code' => 'tenant_inactive',

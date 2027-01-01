@@ -17,6 +17,7 @@ use Illuminate\Support\Str;
  * "Sign in with Google". Uses the platform's Google OAuth client,
  * but with its own redirect URI and only the openid/email/profile scopes.
  *
+ * On by default as soon as the platform's Google app is set up (a workspace admin can switch it off).
  * Only people who already have an account (matched by verified Google email) can sign in:
  * this is a private, invite-only app, so Google never creates accounts by itself.
  */
@@ -33,7 +34,7 @@ class GoogleLoginController extends Controller
 
     public static function enabled(): bool
     {
-        return Setting::get('google_login_enabled') === '1'
+        return Setting::get('google_login_enabled') !== '0'
             && Platform::isConfigured('google');
     }
 

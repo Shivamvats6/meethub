@@ -91,9 +91,21 @@ class Setting extends Model
 
     public const MAIL_NOT_READY = 'Email is not set up yet, so nothing can be sent. Open Settings → Email (SMTP), save your SMTP details and press "Send test email". You can also use "Get link without email" and share the link yourself.';
 
+    /** May workspaces use their own SMTP server? The platform owner can switch this off (everyone then uses the platform mail server). */
+    public static function ownSmtpAllowed(): bool
+    {
+        return \App\Models\PlatformSetting::get('allow_workspace_smtp', '1') !== '0';
+    }
+
+    /** True when this workspace sends with its own SMTP login (allowed AND configured). */
+    public static function usesOwnSmtp(): bool
+    {
+        return self::ownSmtpAllowed() && (bool) self::get('smtp_host');
+    }
+
     public static function applyMailConfig(): void
     {
-        $own = (bool) self::get('smtp_host');
+        $own = self::usesOwnSmtp();
         $pick = fn (string $key, mixed $default = null) => $own ? self::get($key, $default) : \App\Models\PlatformSetting::get($key, $default);
 
         $host = $pick('smtp_host');

@@ -9,7 +9,13 @@ type Data = {
   base_url: string; base_url_is_default: boolean
   apps: Record<'google' | 'zoom' | 'microsoft' | 'webex', App>
   smtp: { smtp_host: string | null; smtp_port: string; smtp_username: string | null; smtp_password_set: boolean; smtp_encryption: string; mail_from_address: string | null }
-  billing: { grace_days: number; inactive_message: string | null; legal_email?: string | null }
+  billing: {
+    grace_days: number; inactive_message: string | null; legal_email?: string | null
+    gateway: '' | 'stripe' | 'razorpay'; trial_days: number; allow_workspace_smtp: boolean; reminders_enabled: boolean; live: boolean
+    stripe_secret_set: boolean; stripe_webhook_secret_set: boolean; razorpay_key_id: string | null; razorpay_key_secret_set: boolean; razorpay_webhook_secret_set: boolean
+    webhook_stripe: string; webhook_razorpay: string
+    stripe_secret?: string; stripe_webhook_secret?: string; razorpay_key_secret?: string; razorpay_webhook_secret?: string
+  }
 }
 
 const titles = { google: 'Google (Calendar, Meet, Sign in)', zoom: 'Zoom', microsoft: 'Microsoft (Outlook + Teams)', webex: 'Webex' } as const
@@ -177,6 +183,41 @@ export default function PlatformSettings() {
           <Field label="Grace days after expiry" hint="Workspaces keep working this many days after their end date. 0 = block immediately."><input type="number" min={0} max={90} className={`${input} max-w-[160px]`} value={d.billing.grace_days} onChange={(e) => setD({ ...d, billing: { ...d.billing, grace_days: Number(e.target.value) } })} /></Field>
           <Field label="Support / legal email" hint="Shown as the contact address on the public Privacy Policy and Terms pages."><input type="email" className={input} placeholder="support@devobyte.in" value={d.billing.legal_email ?? ''} onChange={(e) => setD({ ...d, billing: { ...d.billing, legal_email: e.target.value } })} /></Field>
           <Field label="Message shown when a workspace is suspended or expired"><textarea rows={2} className={input} value={d.billing.inactive_message ?? ''} onChange={(e) => setD({ ...d, billing: { ...d.billing, inactive_message: e.target.value } })} /></Field>
+        </section>
+
+        <section className="panel space-y-4 p-5 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-extrabold">Online billing (Stripe / Razorpay)</h2>
+            <span className={`chip ${d.billing.live ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{d.billing.live ? 'Live: sign-ups and online payments are on' : 'Not live yet'}</span>
+          </div>
+          <p className="text-sm text-ink-soft">Billing goes live automatically when a gateway below is saved with its keys and at least one plan is on sale (Plans page). Until then nothing changes for existing customers.</p>
+          <Field label="Payment gateway" hint="Customers pay you through this one gateway.">
+            <select className={input} value={d.billing.gateway} onChange={(e) => setD({ ...d, billing: { ...d.billing, gateway: e.target.value as any } })}>
+              <option value="">Off</option><option value="razorpay">Razorpay (India)</option><option value="stripe">Stripe (international)</option>
+            </select>
+          </Field>
+          {d.billing.gateway === 'stripe' && (
+            <div className="space-y-4 rounded-2xl bg-slate-50 p-4">
+              <Field label="Stripe secret key"><input type="password" autoComplete="new-password" className={input} placeholder={d.billing.stripe_secret_set ? 'Saved (leave blank to keep)' : 'sk_live_...'} value={d.billing.stripe_secret ?? ''} onChange={(e) => setD({ ...d, billing: { ...d.billing, stripe_secret: e.target.value } })} /></Field>
+              <Field label="Stripe webhook signing secret"><input type="password" autoComplete="new-password" className={input} placeholder={d.billing.stripe_webhook_secret_set ? 'Saved (leave blank to keep)' : 'whsec_...'} value={d.billing.stripe_webhook_secret ?? ''} onChange={(e) => setD({ ...d, billing: { ...d.billing, stripe_webhook_secret: e.target.value } })} /></Field>
+              <Field label="Webhook URL to add in Stripe" hint="Event: checkout.session.completed"><Copyable value={d.billing.webhook_stripe} /></Field>
+            </div>
+          )}
+          {d.billing.gateway === 'razorpay' && (
+            <div className="space-y-4 rounded-2xl bg-slate-50 p-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Razorpay Key ID"><input className={input} placeholder="rzp_live_..." value={d.billing.razorpay_key_id ?? ''} onChange={(e) => setD({ ...d, billing: { ...d.billing, razorpay_key_id: e.target.value } })} /></Field>
+                <Field label="Razorpay Key Secret"><input type="password" autoComplete="new-password" className={input} placeholder={d.billing.razorpay_key_secret_set ? 'Saved (leave blank to keep)' : ''} value={d.billing.razorpay_key_secret ?? ''} onChange={(e) => setD({ ...d, billing: { ...d.billing, razorpay_key_secret: e.target.value } })} /></Field>
+              </div>
+              <Field label="Razorpay webhook secret"><input type="password" autoComplete="new-password" className={input} placeholder={d.billing.razorpay_webhook_secret_set ? 'Saved (leave blank to keep)' : ''} value={d.billing.razorpay_webhook_secret ?? ''} onChange={(e) => setD({ ...d, billing: { ...d.billing, razorpay_webhook_secret: e.target.value } })} /></Field>
+              <Field label="Webhook URL to add in Razorpay" hint="Event: payment_link.paid"><Copyable value={d.billing.webhook_razorpay} /></Field>
+            </div>
+          )}
+          <Field label="Free trial length (days)" hint="New sign-ups get this many days before they must pay."><input type="number" min={1} max={90} className={`${input} max-w-[160px]`} value={d.billing.trial_days} onChange={(e) => setD({ ...d, billing: { ...d.billing, trial_days: Number(e.target.value) } })} /></Field>
+          <label className="flex items-start gap-2.5 text-sm"><input type="checkbox" className="mt-1" checked={d.billing.reminders_enabled} onChange={(e) => setD({ ...d, billing: { ...d.billing, reminders_enabled: e.target.checked } })} />
+            <span><b>Send renewal reminder emails automatically</b><br /><span className="text-ink-soft">7, 3 and 1 day before a trial or plan ends, and 1 and 7 days after. Needs the email server above.</span></span></label>
+          <label className="flex items-start gap-2.5 text-sm"><input type="checkbox" className="mt-1" checked={d.billing.allow_workspace_smtp} onChange={(e) => setD({ ...d, billing: { ...d.billing, allow_workspace_smtp: e.target.checked } })} />
+            <span><b>Let workspaces use their own email (SMTP)</b><br /><span className="text-ink-soft">Switch off to hide Settings → Email for every workspace. All emails then go through the platform mail server above, with replies going to the customer.</span></span></label>
         </section>
 
         <Notice n={msg} />

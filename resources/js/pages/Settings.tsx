@@ -1,6 +1,6 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from 'react'
 import { privacyUrl, termsUrl } from '../components/LegalFooter'
-import { CalendarCheck, Check, Copy, Loader2, Mail, Palette, Plug, Trash2, Upload } from 'lucide-react'
+import { CalendarCheck, Check, Copy, Loader2, Mail, Palette, Plug, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import Toggle from '../components/Toggle'
 import { del, get, post, put } from '../lib/api'
 import { Branding, useApp } from '../context/AppContext'
@@ -34,7 +34,65 @@ const tabs = [
   ['branding', 'Branding', 'Name, colour and logo', Palette],
   ['google', 'Sign-in', 'Sign in with Google', Plug],
   ['email', 'Email (SMTP)', 'Confirmations and reminders', Mail],
+  ['account', 'Account & data', 'Privacy, disconnect, delete', ShieldCheck],
 ] as const
+
+/** Privacy controls: where Google is connected, how to disconnect, and self-service deletion (Privacy Policy sections 15 and 16). */
+function AccountData() {
+  const { user, branding } = useApp()
+  const isAdmin = user?.role === 'admin'
+  const [mode, setMode] = useState<'me' | 'workspace' | null>(null)
+  const [pw, setPw] = useState('')
+  const [word, setWord] = useState('')
+  const [slug, setSlug] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const workspaceSlug = window.location.pathname.split('/')[1]
+
+  const run = async () => {
+    setBusy(true); setErr('')
+    try {
+      await del(mode === 'me' ? '/api/account' : '/api/workspace', { password: pw, confirm: word, slug })
+      window.location.assign('/')
+    } catch (e: any) { setErr(e.message || 'Could not delete.'); setBusy(false) }
+  }
+
+  return (
+    <>
+      <div className="panel space-y-3 p-5 sm:p-7">
+        <h2 className="text-lg font-extrabold">Your data and Google access</h2>
+        <p className="text-sm text-ink-soft">{branding.app_name} only uses Google data to show your availability, create calendar events and Google Meet links, and let you sign in. It is never sold or used for advertising. Read the <a className="font-bold text-brand-600 hover:underline" href={privacyUrl} target="_blank" rel="noreferrer">Privacy Policy</a> and <a className="font-bold text-brand-600 hover:underline" href={termsUrl} target="_blank" rel="noreferrer">Terms</a>.</p>
+        <ul className="list-disc space-y-1 pl-5 text-sm text-ink-soft">
+          <li>To stop access, open <b>Integrations</b> and press Disconnect. The Google permission is revoked and our stored tokens are deleted straight away.</li>
+          <li>You can also remove access any time at <a className="font-bold text-brand-600 hover:underline" href="https://myaccount.google.com/connections" target="_blank" rel="noreferrer">myaccount.google.com/connections</a>.</li>
+          <li>Need a copy of your data or help? Email <a className="font-bold text-brand-600 hover:underline" href="mailto:welcome@bookme21.com">welcome@bookme21.com</a>.</li>
+        </ul>
+      </div>
+
+      <div className="space-y-4 rounded-3xl border border-brand-200 bg-brand-50/50 p-5 sm:p-7">
+        <h2 className="text-lg font-extrabold text-brand-700">Delete</h2>
+        {!mode ? (
+          <div className="flex flex-wrap gap-2">
+            <button className="btn-ghost" onClick={() => setMode('me')}>Delete my account</button>
+            {isAdmin && <button className="btn-primary" onClick={() => setMode('workspace')}>Delete the whole workspace</button>}
+          </div>
+        ) : (
+          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run() }}>
+            <p className="text-sm text-ink-soft">{mode === 'me'
+              ? 'This removes your login, your connected Google / meeting accounts and your profile. It cannot be undone.'
+              : 'This permanently deletes every booking, contact, contract, invoice, user and setting in this workspace, and its database. It cannot be undone. Export anything you need first.'}</p>
+            <input type="password" required autoComplete="current-password" className={input} placeholder="Your password" value={pw} onChange={(e) => setPw(e.target.value)} />
+            {mode === 'workspace' && <input required className={input} placeholder={`Type the workspace address: ${workspaceSlug}`} value={slug} onChange={(e) => setSlug(e.target.value)} />}
+            <input required className={input} placeholder="Type DELETE to confirm" value={word} onChange={(e) => setWord(e.target.value)} />
+            <p className="text-xs text-ink-soft">Signed in only with Google and no password yet? Use "Forgot password" on the sign-in page to create one, or email welcome@bookme21.com.</p>
+            {err && <p className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-brand-700">{err}</p>}
+            <div className="flex gap-2"><button className="btn-primary" disabled={busy}>{busy && <Loader2 size={15} className="animate-spin" />} Delete permanently</button><button type="button" className="btn-ghost" onClick={() => { setMode(null); setErr('') }}>Cancel</button></div>
+          </form>
+        )}
+      </div>
+    </>
+  )
+}
 
 function Head({ icon, title, text }: { icon: React.ReactNode; title: React.ReactNode; text?: string }) {
   return (
@@ -59,13 +117,14 @@ function CopyField({ value }: { value: string }) {
 
 export default function Settings() {
   const { branding, setBranding } = useApp()
-  const [tab, setTab] = useState<'branding' | 'google' | 'email'>('branding')
+  const [tab, setTab] = useState<'branding' | 'google' | 'email' | 'account'>('branding')
 
   // Google sign-in (the Google app itself is owned by the platform)
   const [google, setGoogle] = useState<{ available: boolean; login_enabled: boolean } | null>(null)
   const [gLogin, setGLogin] = useState(false)
   const [gMsg, setGMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [platformSmtp, setPlatformSmtp] = useState(false)
+  const [ownSmtpAllowed, setOwnSmtpAllowed] = useState(true)
 
   // Branding
   const [name, setName] = useState(branding.app_name)
@@ -82,12 +141,13 @@ export default function Settings() {
   const [smtpBusy, setSmtpBusy] = useState(false)
 
   useEffect(() => {
-    get<{ smtp: Smtp; google: NonNullable<typeof google>; uses_platform_smtp?: boolean }>('/api/settings')
+    get<{ smtp: Smtp; google: NonNullable<typeof google>; uses_platform_smtp?: boolean; own_smtp_allowed?: boolean }>('/api/settings')
       .then((r) => {
         setSmtp(r.smtp)
         setGoogle(r.google)
         setGLogin(!!r.google.login_enabled)
         setPlatformSmtp(!!r.uses_platform_smtp)
+        setOwnSmtpAllowed(r.own_smtp_allowed !== false)
       })
       .catch(() => {})
   }, [])
@@ -191,7 +251,7 @@ export default function Settings() {
       <div className="grid gap-6 lg:grid-cols-[260px_1fr] lg:items-start">
         {/* tab navigation: vertical card on desktop, swipeable pills on phones */}
         <nav className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:sticky lg:top-4 lg:mx-0 lg:flex-col lg:gap-1.5 lg:overflow-visible lg:rounded-3xl lg:border lg:border-white/70 lg:bg-white lg:p-3 lg:shadow-card">
-          {tabs.map(([k, label, hint, Icon]) => {
+          {tabs.filter(([k]) => k !== 'email' || ownSmtpAllowed).map(([k, label, hint, Icon]) => {
             const on = tab === k
             return (
               <button key={k} onClick={() => setTab(k)}
@@ -299,6 +359,8 @@ export default function Settings() {
         </form>
       )}
 
+      {tab === 'account' && <AccountData />}
+
       {tab === 'google' && (
         <form onSubmit={saveGoogle} className="panel space-y-5 p-5 sm:p-7">
           <Head icon={<span className="flex">{googleIcons.map((p) => <ProviderIcon key={p} provider={p} size={24} />)}</span>} title="Sign in with Google" text="Let your team log in with their Google account." />
@@ -320,7 +382,7 @@ export default function Settings() {
         </form>
       )}
 
-      {tab === 'email' && (
+      {tab === 'email' && ownSmtpAllowed && (
         <form onSubmit={saveSmtp} className="panel space-y-5 p-5 sm:p-7">
           {!smtp ? (
             <div className="skeleton h-40" />

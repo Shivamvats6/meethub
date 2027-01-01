@@ -19,21 +19,23 @@ export function MadeBy({ className = '' }: { className?: string }) {
   )
 }
 
-export function LegalLinks({ className = '', short = false }: { className?: string; short?: boolean }) {
+export function LegalLinks({ className = '', short = false, platform = false }: { className?: string; short?: boolean; platform?: boolean }) {
+  const priv = platform ? '/privacy-policy' : privacyUrl
+  const terms = platform ? '/terms-and-conditions' : termsUrl
   return (
     <span className={`whitespace-nowrap text-xs font-semibold text-ink-mute ${className}`}>
-      <a href={privacyUrl} target="_blank" rel="noopener noreferrer" className="hover:text-brand-700 hover:underline">{short ? 'Privacy' : 'Privacy Policy'}</a>
+      <a href={priv} target="_blank" rel="noopener noreferrer" className="hover:text-brand-700 hover:underline">{short ? 'Privacy' : 'Privacy Policy'}</a>
       <span className="mx-1.5">·</span>
-      <a href={termsUrl} target="_blank" rel="noopener noreferrer" className="hover:text-brand-700 hover:underline">{short ? 'Terms' : 'Terms & Conditions'}</a>
+      <a href={terms} target="_blank" rel="noopener noreferrer" className="hover:text-brand-700 hover:underline">{short ? 'Terms' : 'Terms & Conditions'}</a>
     </span>
   )
 }
 
 /** Centered footer for standalone pages (sign-in, public booking, contracts, invoices). */
-export default function LegalFooter() {
+export default function LegalFooter({ platform = false }: { platform?: boolean }) {
   return (
     <div className="mt-6 flex flex-col items-center gap-2 pb-2 text-center">
-      <LegalLinks />
+      <LegalLinks platform={platform} />
       <MadeBy />
     </div>
   )

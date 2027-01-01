@@ -207,12 +207,14 @@
         <a href="#features">Features</a>
         @if($sec['showcase'])<a href="#showcase">Screenshots</a>@endif
         @if($sec['steps'])<a href="#steps">How it works</a>@endif
+        @if(!empty($billingLive))<a href="#pricing">Pricing</a>@endif
         @if($sec['faq'])<a href="#faq">FAQ</a>@endif
         @if($sec['contact'])<a href="#contact">Contact</a>@endif
     </nav>
     <div class="nav-cta">
         <button class="btn btn-white btn-sm" type="button" data-open="ws">Sign in</button>
-        @if($sec['contact'])<a class="btn btn-red btn-sm" href="#contact">{{ $c['hero']['primary_label'] }}</a>@endif
+        @if(!empty($billingLive))<a class="btn btn-red btn-sm" href="{{ url('/signup') }}">Start free trial</a>
+        @elseif($sec['contact'])<a class="btn btn-red btn-sm" href="#contact">{{ $c['hero']['primary_label'] }}</a>@endif
     </div>
     <button class="burger" id="burger" type="button" aria-label="Menu"><span></span></button>
 </div></header>
@@ -298,11 +300,37 @@
     <div class="head rv"><span class="eyebrow">Security and privacy</span><h2>{{ $c['security']['title'] }}</h2><p>{{ $c['security']['subtitle'] }}</p></div>
     <div class="grid4">@foreach($c['security']['items'] as $f)<div class="card rv"><div class="ico">{!! $ico($f['icon'], 25) !!}</div><h3>{{ $f['title'] }}</h3><p>{{ $f['text'] }}</p></div>@endforeach</div>
     @if($c['google']['title'])
-    <div class="gdata rv"><h3>{{ $c['google']['title'] }}</h3><p>{{ $c['google']['text'] }} <a href="{{ url('/privacy') }}">Read the Privacy Policy</a>.</p></div>
+    <div class="gdata rv"><h3>{{ $c['google']['title'] }}</h3><p>{{ $c['google']['text'] }} <a href="{{ url('/privacy-policy') }}">Read the Privacy Policy</a>.</p></div>
     @endif
 </div></section>
 @endif
 
+@if(!empty($billingLive) && count($plans))
+@php $sym = fn ($cur) => ['INR' => '₹', 'USD' => '$', 'EUR' => '€', 'GBP' => '£'][$cur] ?? ($cur.' '); @endphp
+<section class="s" id="pricing"><div class="wrap">
+    <div style="text-align:center;max-width:620px;margin:0 auto 34px"><h2 style="font-size:clamp(28px,4vw,40px);letter-spacing:-.03em;font-weight:800">Simple pricing</h2><p style="color:var(--soft);margin-top:8px">Try everything free for {{ $trialDays }} days. No payment needed to start.</p></div>
+    <div style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))">
+    @foreach($plans as $pl)
+        <div style="background:#fff;border:2px solid {{ $pl['is_popular'] ? 'var(--red)' : 'var(--line)' }};border-radius:22px;padding:26px;display:flex;flex-direction:column">
+            @if($pl['is_popular'])<span style="align-self:flex-start;background:var(--red);color:#fff;font-size:11px;font-weight:800;padding:3px 10px;border-radius:99px;margin-bottom:8px">Most popular</span>@endif
+            <b style="font-size:19px">{{ $pl['name'] }}</b>
+            <p style="color:var(--soft);font-size:14px;margin-top:4px">{{ $pl['description'] }}</p>
+            <div style="margin:14px 0 4px;display:grid;gap:3px">
+            @foreach(['monthly' => '/month', 'yearly' => '/year', 'lifetime' => ' one-time'] as $k => $suffix)
+                @if($pl['prices'][$k])<div><span style="font-size:{{ $loop->first || !$pl['prices']['monthly'] ? '32' : '18' }}px;font-weight:800;letter-spacing:-.03em">{{ $sym($pl['currency']) }}{{ number_format($pl['prices'][$k]) }}</span><span style="color:var(--soft);font-size:14px;font-weight:600">{{ $suffix }}</span></div>@endif
+            @endforeach
+            </div>
+            <ul style="list-style:none;padding:0;margin:14px 0 20px;font-size:14px;flex:1">
+                <li style="padding:3px 0">✓ {{ $pl['max_users'] ?? 'Unlimited' }} team members</li>
+                <li style="padding:3px 0">✓ {{ $pl['max_event_types'] ?? 'Unlimited' }} event types</li>
+                @foreach($pl['features'] as $f)<li style="padding:3px 0">✓ {{ $f }}</li>@endforeach
+            </ul>
+            <a class="btn {{ $pl['is_popular'] ? 'btn-red' : 'btn-white' }}" href="{{ url('/signup') }}">Start free trial</a>
+        </div>
+    @endforeach
+    </div>
+</div></section>
+@endif
 @if($sec['faq'] && count($c['faq']['items']))
 <section class="s" id="faq"><div class="wrap">
     <div class="head rv"><span class="eyebrow">FAQ</span><h2>{{ $c['faq']['title'] }}</h2></div>
@@ -344,7 +372,7 @@
             <p>{{ $c['footer']['tagline'] }}</p>
         </div>
         <div><h4>Product</h4><ul><li><a href="#features">Features</a></li>@if($sec['showcase'])<li><a href="#showcase">Screenshots</a></li>@endif @if($sec['faq'])<li><a href="#faq">FAQ</a></li>@endif</ul></div>
-        <div><h4>Legal</h4><ul><li><a href="{{ url('/privacy') }}">Privacy Policy</a></li><li><a href="{{ url('/terms') }}">Terms &amp; Conditions</a></li></ul></div>
+        <div><h4>Legal</h4><ul><li><a href="{{ url('/privacy-policy') }}">Privacy Policy</a></li><li><a href="{{ url('/terms-and-conditions') }}">Terms &amp; Conditions</a></li></ul></div>
         <div><h4>Get in touch</h4><ul>@if($sec['contact'])<li><a href="#contact">Contact us</a></li>@endif<li><a href="#" data-open="ws">Sign in</a></li></ul></div>
     </div>
     <div class="fb"><span>&copy; {{ date('Y') }} {{ $name }}. All rights reserved.</span><a class="by" href="https://devobyte.com" target="_blank" rel="noopener">Made by <b>Devobyte</b></a></div>

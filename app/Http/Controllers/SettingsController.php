@@ -64,9 +64,10 @@ class SettingsController extends Controller
             // Google / Zoom / Microsoft / Webex apps are owned by the platform (super admin), not by the workspace.
             'google' => [
                 'available' => \App\Support\Platform::isConfigured('google'),
-                'login_enabled' => Setting::get('google_login_enabled') === '1',
+                'login_enabled' => Setting::get('google_login_enabled') !== '0',
             ],
-            'uses_platform_smtp' => ! Setting::get('smtp_host') && (bool) \App\Models\PlatformSetting::get('smtp_host'),
+            'uses_platform_smtp' => ! Setting::usesOwnSmtp() && (bool) \App\Models\PlatformSetting::get('smtp_host'),
+            'own_smtp_allowed' => Setting::ownSmtpAllowed(),
         ]);
     }
 
@@ -155,6 +156,10 @@ class SettingsController extends Controller
 
     public function updateSmtp(Request $request): JsonResponse
     {
+        if (! Setting::ownSmtpAllowed()) {
+            return response()->json(['message' => 'Email is managed by the platform. Your emails are sent from the platform mail server.'], 403);
+        }
+
         $data = $request->validate([
             'smtp_host' => 'nullable|string',
             'smtp_port' => 'nullable|integer',
@@ -214,6 +219,9 @@ class SettingsController extends Controller
             'icon_size' => (int) Setting::get('icon_size', 32),
             'favicon_url' => ($fav = Setting::get('favicon_path')) ? asset($fav) : null,
             'google_login' => (bool) GoogleLoginController::enabled(),
+            'billing_live' => \App\Services\Billing\SubscriptionBilling::live(),
+            'trial_days_left' => ($t = \App\Support\Tenancy::current()) && $t->is_trial && $t->valid_until
+                ? (int) now()->startOfDay()->diffInDays($t->valid_until->copy()->startOfDay(), false) : null,
             'inactive' => $inactive, // 'suspended' | 'expired' | null
             'inactive_message' => $inactive ? (\App\Models\PlatformSetting::get('inactive_message')
                 ?: 'This workspace is currently unavailable. Please contact the account owner or support.') : null,

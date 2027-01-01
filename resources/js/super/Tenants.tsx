@@ -1,13 +1,15 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ExternalLink, Loader2, LogIn, Plus, Search } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, ExternalLink, Loader2, LogIn, Plus, Search, Send } from 'lucide-react'
 import { del, get, post, put } from '../lib/api'
+import { kindLabel } from './Activity'
 import { Field, Notice, StateChip, TzSelect, daysText, detectZone, fmtDate, input, money } from './ui'
 
 type Row = {
   id: number; slug: string; name: string; status: string; state: string; valid_until: string | null; days_left: number | null
   contact_name: string | null; contact_email: string | null; contact_phone: string | null; notes?: string | null
   db_name?: string; db_managed?: boolean; provisioned_at?: string | null
+  plan?: string | null; is_trial?: boolean; billing_period?: string | null
 }
 
 const filters = [['', 'All'], ['active', 'Active'], ['expiring', 'Expiring'], ['expired', 'Expired'], ['suspended', 'Suspended']]
@@ -27,7 +29,7 @@ export function TenantList() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="text-2xl font-extrabold tracking-tight">Customers</h1><p className="text-sm text-ink-soft">Every customer gets their own workspace and database.</p></div>
+        <div><p className="text-[11px] font-extrabold uppercase tracking-[.16em] text-[#a8871f]">Business</p><h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Customers</h1><p className="text-sm text-ink-soft">Every customer gets their own workspace and database.</p></div>
         <Link to="/tenants/new" className="btn-primary"><Plus size={16} /> Add customer</Link>
       </div>
 
@@ -36,7 +38,7 @@ export function TenantList() {
           <input className={`${input} pl-10`} placeholder="Search name, address or email" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
           {filters.map(([k, l]) => (
-            <button key={k} onClick={() => setStatus(k)} className={`shrink-0 rounded-full px-3.5 py-2 text-sm font-bold ${status === k ? 'bg-brand-600 text-white' : 'bg-white text-ink-soft shadow-card'}`}>{l}</button>
+            <button key={k} onClick={() => setStatus(k)} className={`shrink-0 rounded-full px-3.5 py-2 text-sm font-bold ${status === k ? 'bg-ink text-white' : 'bg-white text-ink-soft shadow-card'}`}>{l}</button>
           ))}
         </div>
       </div>
@@ -51,6 +53,7 @@ export function TenantList() {
                 <div className="min-w-0"><b className="block truncate text-lg">{t.name}</b><span className="text-xs font-semibold text-ink-soft">/{t.slug}</span></div>
                 <StateChip state={t.state} />
               </div>
+              {(t.plan || t.is_trial) && <p className="mt-2 flex flex-wrap gap-1.5 text-xs font-bold">{t.plan && <span className="chip bg-brand-50 text-brand-700">{t.plan}{t.billing_period ? ` · ${t.billing_period}` : ''}</span>}{t.is_trial && <span className="chip bg-amber-100 text-amber-800">Trial</span>}</p>}
               <p className="mt-3 truncate text-sm text-ink-soft">{t.contact_name || t.contact_email || 'No contact'}</p>
               <p className="mt-2 text-sm font-semibold">{fmtDate(t.valid_until)} <span className={`font-medium ${t.days_left !== null && t.days_left < 0 ? 'text-brand-600' : 'text-ink-soft'}`}>{daysText(t.days_left)}</span></p>
             </Link>
@@ -156,6 +159,10 @@ export function TenantNew() {
 type Detail = {
   tenant: Row; url: string
   usage: { timezone: string; users: number; event_types: number; bookings: number; bookings_30d: number; contacts: number } | null
+  orders?: { id: number; plan: string | null; period: string; amount: number; discount: number; currency: string; gateway: string; status: string; at: string | null }[]
+  activity?: { id: number; action: string; detail: string | null; admin: string | null; at: string }[]
+  reminders?: { kind: string; email: string | null; sent: boolean | number; created_at: string }[]
+  plans?: { id: number; name: string }[]
   payments: { id: number; amount: number; currency: string; paid_on: string; method: string | null; reference: string | null; months_added: number; valid_until_after: string | null; note: string | null }[]
 }
 
@@ -170,6 +177,9 @@ export function TenantDetail() {
   const [confirm, setConfirm] = useState('')
   const [tz, setTz] = useState('UTC')
   const [applyTz, setApplyTz] = useState(true)
+  const [planId, setPlanId] = useState('')
+  const [planPeriod, setPlanPeriod] = useState('')
+  const [days, setDays] = useState('7')
 
   const load = useCallback(() => get<Detail>(`/api/tenants/${id}`).then((r) => { setD(r); setEdit(r.tenant); if (r.usage?.timezone) setTz(r.usage.timezone) }), [id])
   useEffect(() => { load().catch(() => nav('/tenants')) }, [load, nav])
@@ -204,6 +214,30 @@ export function TenantDetail() {
       </div>
 
       <Notice n={msg} />
+
+      <section className="panel space-y-5 p-5 sm:p-7">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-extrabold">Plan & subscription</h2>
+          <div className="flex flex-wrap gap-1.5">{t.plan ? <span className="chip bg-brand-50 text-brand-700">{t.plan}{t.billing_period ? ` · ${t.billing_period}` : ''}</span> : <span className="chip bg-slate-100 text-slate-600">No plan</span>}{t.is_trial && <span className="chip bg-amber-100 text-amber-800">Free trial</span>}</div>
+        </div>
+        <div className="grid gap-5 lg:grid-cols-3">
+          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (planId) run(() => post(`/api/tenants/${t.id}/plan`, { plan_id: Number(planId), period: planPeriod || undefined, is_trial: false }), 'Plan changed.') }}>
+            <Field label="Move to plan"><select className={input} value={planId} onChange={(e) => setPlanId(e.target.value)}><option value="">Choose a plan</option>{(d.plans ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
+            <Field label="Billing period"><select className={input} value={planPeriod} onChange={(e) => setPlanPeriod(e.target.value)}><option value="">Keep current</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option><option value="lifetime">One-time (lifetime)</option></select></Field>
+            <button className="btn-ghost" disabled={!planId}>Change plan</button>
+          </form>
+          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(() => post(`/api/tenants/${t.id}/extend`, { days: Number(days) }), `Added ${days} days.`) }}>
+            <Field label="Give extra days" hint="Extends a trial or reopens an expired workspace. No payment recorded."><input type="number" min={1} max={365} className={input} value={days} onChange={(e) => setDays(e.target.value)} /></Field>
+            <button className="btn-ghost"><CalendarPlus size={15} /> Add days</button>
+          </form>
+          <div className="space-y-3">
+            <p className="text-sm font-semibold">Renewal email</p>
+            <p className="text-xs text-ink-soft">Emails the contact a friendly reminder with a renew button. Automatic ones go out 7, 3 and 1 days before the end, and 1 and 7 days after.</p>
+            <button className="btn-ghost" onClick={() => run(() => post(`/api/tenants/${t.id}/remind`), 'Reminder sent.')}><Send size={15} /> Send reminder now</button>
+            {d.reminders && d.reminders.length > 0 && <ul className="space-y-1 text-xs text-ink-soft">{d.reminders.map((r, i) => <li key={i}>{r.sent ? '✓' : '✗'} {kindLabel[r.kind] ?? r.kind} · {r.email}</li>)}</ul>}
+          </div>
+        </div>
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="panel space-y-4 p-5 sm:p-7">
@@ -259,6 +293,27 @@ export function TenantDetail() {
             ))}</tbody></table></div>
         )}
       </section>
+
+      {d.orders && d.orders.length > 0 && (
+        <section className="panel p-5 sm:p-7">
+          <h2 className="font-extrabold">Online orders</h2>
+          <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm">
+            <thead className="text-xs uppercase text-ink-mute"><tr><th className="py-2">Plan</th><th>Period</th><th>Amount</th><th>Gateway</th><th>Status</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">{d.orders.map((o) => (
+              <tr key={o.id}><td className="py-2.5 font-semibold">{o.plan ?? '-'}</td><td className="capitalize">{o.period}</td><td>{money(o.amount, o.currency)}{o.discount > 0 && <span className="ml-1 text-xs text-emerald-700">(-{money(o.discount, o.currency)})</span>}</td><td className="capitalize">{o.gateway}</td>
+                <td><span className={`chip ${o.status === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{o.status}</span></td></tr>
+            ))}</tbody></table></div>
+        </section>
+      )}
+
+      {d.activity && d.activity.length > 0 && (
+        <section className="panel p-5 sm:p-7">
+          <h2 className="font-extrabold">Activity on this customer</h2>
+          <ul className="mt-3 divide-y divide-slate-100 text-sm">{d.activity.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center justify-between gap-x-3 py-2.5"><span><b>{a.action.replace('.', ' ')}</b>{a.detail && <span className="text-ink-soft"> · {a.detail}</span>}</span><span className="text-xs text-ink-mute">{a.admin} · {a.at}</span></li>
+          ))}</ul>
+        </section>
+      )}
 
       <form className="panel space-y-4 p-5 sm:p-7" onSubmit={(e) => { e.preventDefault(); run(() => put(`/api/tenants/${t.id}`, edit), 'Saved.') }}>
         <h2 className="font-extrabold">Details</h2>

@@ -30,7 +30,7 @@ export const fmtDate = (d: string | null) =>
   d ? new Date(d + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'No end date'
 
 export const money = (n: number, c: string) => {
-  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: c }).format(n) } catch { return `${c} ${n}` }
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: c, maximumFractionDigits: n % 1 ? 2 : 0 }).format(n) } catch { return `${c} ${n}` }
 }
 
 export const daysText = (d: number | null) =>

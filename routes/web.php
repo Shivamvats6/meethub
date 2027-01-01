@@ -21,6 +21,10 @@ use App\Http\Controllers\GoogleLoginController;
 use App\Http\Controllers\IntegrationController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\SiteController;
+use App\Http\Controllers\SignupController;
+use App\Http\Controllers\BillingWebhookController;
+use App\Http\Controllers\WorkspaceBillingController;
+use App\Http\Controllers\Super\PlanController;
 use App\Http\Controllers\WorkspaceFinderController;
 use App\Http\Controllers\Super\SiteAdminController;
 use App\Http\Controllers\PublicBookingController;
@@ -44,9 +48,19 @@ use Illuminate\Support\Facades\Route;
 */
 Route::get('/', [SiteController::class, 'home']);
 Route::post('/contact', [SiteController::class, 'lead'])->middleware('throttle:5,10');
+Route::get('/signup', [SignupController::class, 'page']);
+Route::post('/signup/code', [SignupController::class, 'code'])->middleware('throttle:5,1');
+Route::post('/signup', [SignupController::class, 'store'])->middleware('throttle:4,60');
+Route::post('/webhooks/billing/stripe', [BillingWebhookController::class, 'stripe'])
+    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class]);
+Route::post('/webhooks/billing/razorpay', [BillingWebhookController::class, 'razorpay'])
+    ->withoutMiddleware([\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class]);
 Route::post('/find-workspace', [WorkspaceFinderController::class, 'find'])->middleware('throttle:8,1');
+Route::get('/privacy-policy', [LegalController::class, 'privacy']);
+Route::get('/terms-and-conditions', [LegalController::class, 'terms']);
 Route::get('/privacy', [LegalController::class, 'privacy']);
 Route::get('/terms', [LegalController::class, 'terms']);
+Route::get('/terms-conditions', [LegalController::class, 'terms']);
 
 // ONE redirect URI per provider (registered once by the platform owner). Bounces to the workspace named in `state`.
 Route::get('/oauth/{provider}/callback', [OAuthBounceController::class, 'handle'])
@@ -56,6 +70,10 @@ Route::get('/oauth/{provider}/callback', [OAuthBounceController::class, 'handle'
 Route::prefix('super')->group(function () {
     Route::prefix('api')->group(function () {
         Route::post('/login', [SuperAuthController::class, 'login'])->middleware('throttle:6,1');
+        Route::post('/password/forgot', [SuperAuthController::class, 'forgot'])->middleware('throttle:5,1');
+        Route::post('/password/reset', [SuperAuthController::class, 'reset'])->middleware('throttle:8,1');
+        Route::post('/login/code', [SuperAuthController::class, 'loginCode'])->middleware('throttle:5,1');
+        Route::post('/login/verify', [SuperAuthController::class, 'loginVerify'])->middleware('throttle:8,1');
         Route::get('/branding', [PlatformSettingsController::class, 'branding']);
 
         Route::middleware('auth:super')->group(function () {
@@ -65,6 +83,20 @@ Route::prefix('super')->group(function () {
 
             Route::get('/dashboard', [SuperDashboardController::class, 'index']);
 
+            Route::get('/plans', [PlanController::class, 'index']);
+            Route::post('/plans', [PlanController::class, 'store']);
+            Route::put('/plans/{plan}', [PlanController::class, 'update']);
+            Route::delete('/plans/{plan}', [PlanController::class, 'destroy']);
+            Route::get('/billing/orders', [PlanController::class, 'orders']);
+            Route::get('/coupons', [\App\Http\Controllers\Super\CouponController::class, 'index']);
+            Route::post('/coupons', [\App\Http\Controllers\Super\CouponController::class, 'store']);
+            Route::put('/coupons/{coupon}', [\App\Http\Controllers\Super\CouponController::class, 'update']);
+            Route::delete('/coupons/{coupon}', [\App\Http\Controllers\Super\CouponController::class, 'destroy']);
+            Route::get('/audit', [\App\Http\Controllers\Super\AuditController::class, 'index']);
+            Route::get('/reminders', [\App\Http\Controllers\Super\AuditController::class, 'reminders']);
+            Route::post('/tenants/{tenant}/plan', [TenantAdminController::class, 'changePlan']);
+            Route::post('/tenants/{tenant}/extend', [TenantAdminController::class, 'extend']);
+            Route::post('/tenants/{tenant}/remind', [TenantAdminController::class, 'remind'])->middleware('throttle:10,1');
             Route::get('/tenants', [TenantAdminController::class, 'index']);
             Route::post('/tenants', [TenantAdminController::class, 'store'])->middleware('throttle:20,1');
             Route::get('/tenants/{tenant}', [TenantAdminController::class, 'show']);
@@ -96,7 +128,10 @@ Route::prefix('super')->group(function () {
         });
     });
 
-    Route::get('/{any?}', fn () => view('app', ['sp' => ['mode' => 'super', 'slug' => null, 'base' => '/super']]))->where('any', '^(?!api(/|$)).*$');
+    Route::get('/auth/google', [\App\Http\Controllers\Super\SuperGoogleController::class, 'redirect'])->middleware('throttle:20,1');
+    Route::get('/auth/google/callback', [\App\Http\Controllers\Super\SuperGoogleController::class, 'callback'])->middleware('throttle:20,1');
+
+    Route::get('/{any?}', fn () => view('app', ['sp' => ['mode' => 'super', 'slug' => null, 'base' => '/super']]))->where('any', '^(?!api(/|$)|auth/google(/|$)).*$');
 });
 
 /*
@@ -115,8 +150,16 @@ Route::prefix('{tenant}')
     */
     Route::prefix('api')->group(function () {
         Route::get('/branding', [SettingsController::class, 'branding']);
+        // an expired workspace must still be able to see the plans and pay (it has no usable session)
+        Route::get('/billing/public', [WorkspaceBillingController::class, 'publicPlans'])->middleware('throttle:30,1');
+        Route::post('/billing/public/coupon', [WorkspaceBillingController::class, 'coupon'])->middleware('throttle:20,1');
+        Route::post('/billing/public/checkout', [WorkspaceBillingController::class, 'publicCheckout'])->middleware('throttle:10,1');
 
         Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+        Route::post('/password/forgot', [AuthController::class, 'forgot'])->middleware('throttle:5,1');
+        Route::post('/password/reset', [AuthController::class, 'reset'])->middleware('throttle:8,1');
+        Route::post('/login/code', [AuthController::class, 'loginCode'])->middleware('throttle:5,1');
+        Route::post('/login/verify', [AuthController::class, 'loginVerify'])->middleware('throttle:8,1');
 
         // Public booking pages (no login). Prefixes u/ and b/ avoid clashes between host slugs and booking ids.
         Route::prefix('public')->group(function () {
@@ -205,8 +248,13 @@ Route::prefix('{tenant}')
             Route::get('/integrations', [IntegrationController::class, 'index']);
             Route::get('/integrations/{provider}/connect', [IntegrationController::class, 'connect']);
             Route::delete('/integrations/{provider}', [IntegrationController::class, 'disconnect']);
+            Route::delete('/account', [\App\Http\Controllers\AccountController::class, 'destroyMe'])->middleware('throttle:5,1');
+            Route::delete('/workspace', [\App\Http\Controllers\AccountController::class, 'destroyWorkspace'])->middleware(['admin', 'throttle:3,1']);
 
             Route::middleware('admin')->group(function () {
+                Route::get('/billing', [WorkspaceBillingController::class, 'show']);
+                Route::post('/billing/coupon', [WorkspaceBillingController::class, 'coupon'])->middleware('throttle:20,1');
+            Route::post('/billing/checkout', [WorkspaceBillingController::class, 'checkout'])->middleware('throttle:10,1');
                 Route::get('/settings', [SettingsController::class, 'show']);
                 Route::put('/settings/branding', [SettingsController::class, 'updateBranding']);
                 Route::post('/settings/logo', [SettingsController::class, 'uploadLogo']);

@@ -13,3 +13,6 @@ Schedule::command('workflows:run')->everyMinute()->withoutOverlapping(5);
 Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')
     ->everyMinute()
     ->withoutOverlapping(5);
+
+// Renewal reminders (7 / 3 / 1 day before the end date, 1 and 7 days after). Each goes out once.
+Schedule::command('billing:remind')->dailyAt('09:00')->withoutOverlapping(30);

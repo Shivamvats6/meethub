@@ -18,6 +18,10 @@ class UserController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        if ($blocked = \App\Support\PlanLimits::guard('users', User::count())) {
+            return $blocked;
+        }
+
         \App\Support\Tz::fix($request);
         $data = $request->validate([
             'name' => 'required|string|max:100',

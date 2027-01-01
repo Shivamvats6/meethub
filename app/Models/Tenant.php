@@ -18,13 +18,19 @@ class Tenant extends Model
     protected $fillable = [
         'slug', 'name', 'status', 'valid_until', 'db_name', 'db_managed', 'db_host', 'db_port', 'db_username', 'db_password',
         'contact_name', 'contact_email', 'contact_phone', 'notes', 'provisioned_at',
+        'plan_id', 'billing_period', 'is_trial',
     ];
 
     protected $hidden = ['db_password'];
 
     protected function casts(): array
     {
-        return ['valid_until' => 'date', 'db_managed' => 'boolean', 'provisioned_at' => 'datetime'];
+        return ['valid_until' => 'date', 'db_managed' => 'boolean', 'provisioned_at' => 'datetime', 'is_trial' => 'boolean'];
+    }
+
+    public function plan(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Plan::class);
     }
 
     public function payments(): HasMany

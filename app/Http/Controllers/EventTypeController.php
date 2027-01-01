@@ -52,6 +52,10 @@ class EventTypeController extends Controller
 
     public function store(Request $request): JsonResponse
     {
+        if ($blocked = \App\Support\PlanLimits::guard('event_types', \App\Models\EventType::count())) {
+            return $blocked;
+        }
+
         $data = $this->validated($request);
         $data['slug'] = $this->uniqueSlug($request, $data['slug'] ?? $data['name']);
         $hostIds = $data['host_ids'];

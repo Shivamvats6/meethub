@@ -34,6 +34,7 @@ class Platform
             'favicon_url' => $fav ? asset($fav) : null,
             'logo_size' => (int) \App\Models\PlatformSetting::get('brand_logo_size', 36),
             'pwa_icon_url' => self::pwaIcon('icon-192.png'),
+            'google_login' => self::isConfigured('google'),
             'pwa_custom' => (bool) \App\Models\PlatformSetting::get('pwa_icon_version'),
         ];
     }

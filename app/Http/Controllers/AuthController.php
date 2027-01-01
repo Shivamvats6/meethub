@@ -10,6 +10,32 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    use \App\Http\Controllers\Concerns\EmailCodeAuth;
+
+    protected function codeScope(): string
+    {
+        return 't:'.\App\Support\Tenancy::current()?->slug;
+    }
+
+    protected function codeAppName(): string
+    {
+        return \App\Models\Setting::get('app_name', \App\Support\Platform::name());
+    }
+
+    protected function accountByEmail(string $email): ?\Illuminate\Database\Eloquent\Model
+    {
+        return User::whereRaw('lower(email) = ?', [strtolower($email)])->first();
+    }
+
+    protected function signInAs(Request $request, \Illuminate\Database\Eloquent\Model $account): JsonResponse
+    {
+        Auth::login($account, $request->boolean('remember', true));
+        $request->session()->regenerate();
+        $request->session()->put('tenant_id', \App\Support\Tenancy::current()?->id);
+
+        return response()->json(['user' => $this->present($account)]);
+    }
+
     public function login(Request $request): JsonResponse
     {
         $credentials = $request->validate([

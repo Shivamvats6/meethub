@@ -6,6 +6,7 @@ use App\Models\PlatformSetting;
 use App\Models\Setting;
 use App\Support\Tenancy;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Str;
 
 /** Public Privacy Policy and Terms pages: one set for the platform (/privacy, /terms) and one per workspace (/{slug}/privacy). */
 class LegalController extends Controller
@@ -14,12 +15,30 @@ class LegalController extends Controller
 
     public function privacy(): View
     {
-        return view('legal.privacy', $this->data('privacy'));
+        return Tenancy::current() ? view('legal.privacy', $this->data('privacy')) : $this->platform('privacy');
     }
 
     public function terms(): View
     {
-        return view('legal.terms', $this->data('terms'));
+        return Tenancy::current() ? view('legal.terms', $this->data('terms')) : $this->platform('terms');
+    }
+
+    /** The platform's own policy pages are written in Markdown (resources/legal/*.md) and split into numbered sections. */
+    private function platform(string $page): View
+    {
+        $md = (string) file_get_contents(resource_path('legal/'.$page.'.md'));
+        $parts = preg_split('/^## /m', $md);
+        array_shift($parts); // title and effective-date lines: shown in the page header instead
+        $sections = [];
+        foreach ($parts as $i => $part) {
+            [$heading, $body] = array_pad(explode("\n", $part, 2), 2, '');
+            $title = trim(preg_replace('/^\d+\.\s*/', '', $heading));
+            $html = Str::markdown(trim($body), ['html_input' => 'strip', 'allow_unsafe_links' => false]);
+            $html = str_replace('<a href="http', '<a target="_blank" rel="noopener" href="http', $html);
+            $sections[] = ['id' => 's'.($i + 1), 'n' => str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT), 'title' => $title, 'html' => $html];
+        }
+
+        return view('legal.platform', array_merge($this->data($page), ['sections' => $sections, 'updated' => 'January 1, 2027', 'email' => 'welcome@bookme21.com']));
     }
 
     /** @return array<string, mixed> */
@@ -42,8 +61,8 @@ class LegalController extends Controller
             'favicon' => $tenant ? (($f = Setting::get('favicon_path')) ? asset($f) : asset('icons/favicon-32.png')) : ($pb['favicon_url'] ?: asset('icons/favicon-32.png')),
             'email' => $email ?: 'support@devobyte.in',
             'home' => $tenant ? $base.'/login' : $base.'/',
-            'privacyUrl' => $base.'/privacy',
-            'termsUrl' => $base.'/terms',
+            'privacyUrl' => $base.($tenant ? '/privacy' : '/privacy-policy'),
+            'termsUrl' => $base.($tenant ? '/terms' : '/terms-and-conditions'),
             'updated' => self::UPDATED,
         ];
     }

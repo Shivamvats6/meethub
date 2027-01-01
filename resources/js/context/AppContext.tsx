@@ -12,7 +12,7 @@ export type User = {
   job_title: string | null
 }
 
-export type Branding = { app_name: string; primary_color: string; logo_url: string | null; logo_size?: number; icon_size?: number; favicon_url?: string | null; google_login?: boolean; inactive?: 'suspended' | 'expired' | null; inactive_message?: string | null }
+export type Branding = { app_name: string; primary_color: string; logo_url: string | null; logo_size?: number; icon_size?: number; favicon_url?: string | null; google_login?: boolean; inactive?: 'suspended' | 'expired' | null; inactive_message?: string | null; billing_live?: boolean; trial_days_left?: number | null }
 
 type Ctx = {
   user: User | null
