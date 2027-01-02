@@ -17,8 +17,8 @@ return new class extends Migration
             $t->string('email', 190);
             $t->string('code_hash', 64);
             $t->unsignedTinyInteger('attempts')->default(0);
-            $t->timestamp('expires_at');
-            $t->timestamp('sent_at');
+            $t->dateTime('expires_at');
+            $t->dateTime('sent_at');
             $t->timestamps();
             $t->index(['scope', 'purpose', 'email']);
         });
