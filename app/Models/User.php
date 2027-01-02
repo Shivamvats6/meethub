@@ -110,4 +110,17 @@ class User extends Authenticatable
     {
         return $this->integrations()->where('provider', $provider)->first();
     }
+
+    /** A stray space or an empty value in the stored timezone must never crash dashboards/slots. */
+    protected function timezone(): \Illuminate\Database\Eloquent\Casts\Attribute
+    {
+        return \Illuminate\Database\Eloquent\Casts\Attribute::make(
+            get: function ($v) {
+                $v = trim((string) $v);
+
+                return $v !== '' && in_array($v, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true) ? $v : 'UTC';
+            },
+            set: fn ($v) => is_string($v) ? trim($v) : $v,
+        );
+    }
 }

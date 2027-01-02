@@ -35,6 +35,7 @@ class ProcessRescheduledBooking implements ShouldQueue
             report($e);
         }
 
+        \App\Services\AvailabilityService::bustBusy($booking->host_id); // Google/Outlook event moved: re-read free/busy
         $booking = $booking->fresh(['eventType', 'host']);
         $workflows->fire('booking_rescheduled', $booking);
         app(\App\Services\GuestNotifier::class)->rescheduled($booking);

@@ -1,6 +1,6 @@
 import { withBase } from '../lib/sp'
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
-import { Building2, CalendarDays, Download, Loader2, Mail, Phone, Plus, Tag, Trash2, Upload, User, Users, X } from 'lucide-react'
+import { Building2, CalendarDays, Download, Globe, Loader2, Mail, Phone, Plus, Tag, Trash2, Upload, User, Users, X } from 'lucide-react'
 import { del, get, post, put } from '../lib/api'
 import { useApp } from '../context/AppContext'
 import { initials, locationLabels, money, shortDate, timeAgo, timeLabel } from '../lib/format'
@@ -12,7 +12,7 @@ import { DateRangeFilter, FilterBar, FilterSelect, SearchBox } from '../componen
 import { DateRange, emptyRange, inRange } from '../lib/dateRange'
 
 type Contact = {
-  id: number; name: string; email: string; phone: string | null; company: string | null; status: string
+  id: number; name: string; email: string; phone: string | null; company: string | null; website?: string | null; status: string
   tags: string[]; notes: string | null; source: string; bookings_count: number; last_activity_at: string | null; created_at: string
 }
 type Detail = {
@@ -33,13 +33,14 @@ const importFields: ImportField[] = [
   { key: 'email', label: 'Email', required: true, aliases: ['email address', 'e-mail', 'mail', 'email id'] },
   { key: 'phone', label: 'Phone', aliases: ['mobile', 'phone number', 'contact number', 'whatsapp'] },
   { key: 'company', label: 'Company', aliases: ['organisation', 'organization', 'business', 'firm'] },
+  { key: 'website', label: 'Website', aliases: ['web', 'url', 'site', 'website url', 'web site'] },
   { key: 'status', label: 'Status', aliases: ['stage', 'lead status'] },
   { key: 'tags', label: 'Tags', aliases: ['labels', 'tag'] },
   { key: 'notes', label: 'Notes', aliases: ['note', 'remarks', 'comments', 'comment'] },
 ]
 const sampleCsv = 'Name,Email,Phone,Company,Status,Tags,Notes\nAsha Verma,asha@example.com,+91 98765 43210,Verma Traders,new,"vip; newsletter",Met at expo\nRahul Mehta,rahul@example.com,,Mehta & Co,qualified,referral,\n'
 
-const blank = { name: '', email: '', phone: '', company: '', status: 'new', tags: '' as string, notes: '' }
+const blank = { name: '', email: '', phone: '', company: '', website: '', status: 'new', tags: '' as string, notes: '' }
 
 export default function Contacts() {
   const { user } = useApp()
@@ -81,13 +82,13 @@ export default function Contacts() {
 
   const edit = (c: Contact) => {
     setEditId(c.id); setError('')
-    setForm({ name: c.name, email: c.email, phone: c.phone ?? '', company: c.company ?? '', status: c.status, tags: c.tags.join(', '), notes: c.notes ?? '' })
+    setForm({ name: c.name, email: c.email, phone: c.phone ?? '', company: c.company ?? '', website: c.website ?? '', status: c.status, tags: c.tags.join(', '), notes: c.notes ?? '' })
   }
 
   const save = async (e: FormEvent) => {
     e.preventDefault(); if (!form) return
     setSaving(true); setError('')
-    const body = { ...form, tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean), phone: form.phone || null, company: form.company || null, notes: form.notes || null }
+    const body = { ...form, tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean), phone: form.phone || null, company: form.company || null, website: form.website || null, notes: form.notes || null }
     try {
       if (editId) await put(`/api/contacts/${editId}`, body); else await post('/api/contacts', body)
       setForm(null); setEditId(null)
@@ -176,7 +177,7 @@ export default function Contacts() {
       </div>
 
       <FilterBar
-        search={<SearchBox value={q} onChange={setQ} placeholder="Search name, email or company..." />}
+        search={<SearchBox value={q} onChange={setQ} placeholder="Search name, email, phone or company..." />}
         right={<ViewToggle value={view} onChange={setView} />}
         activeCount={activeCount} onClear={clearFilters} shown={shown.length} total={list.length} noun="contact"
       >
@@ -226,6 +227,7 @@ export default function Contacts() {
                 <div className="mt-3 space-y-1 text-sm text-ink-soft">
                   <p className="flex items-center gap-2 truncate"><Mail size={14} className="shrink-0 text-ink-mute" /> {c.email}</p>
                   {c.phone && <p className="flex items-center gap-2"><Phone size={14} className="shrink-0 text-ink-mute" /> {c.phone}</p>}
+                  {c.website && <p className="flex items-center gap-2 truncate"><Globe size={14} className="shrink-0 text-ink-mute" /> {c.website}</p>}
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   <span className={`chip capitalize ${statusStyle[c.status] ?? ''}`}>{c.status}</span>
@@ -299,6 +301,7 @@ export default function Contacts() {
             <dl className="mb-4 grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-xs text-ink-mute">Phone</dt><dd>{detail.contact.phone ?? '–'}</dd></div>
               <div><dt className="text-xs text-ink-mute">Company</dt><dd>{detail.contact.company ?? '–'}</dd></div>
+              <div className="col-span-2"><dt className="text-xs text-ink-mute">Website</dt><dd className="break-all">{detail.contact.website ?? '–'}</dd></div>
               <div><dt className="text-xs text-ink-mute">Source</dt><dd className="capitalize">{detail.contact.source}</dd></div>
               <div><dt className="text-xs text-ink-mute">Added</dt><dd>{shortDate(detail.contact.created_at, tz)}</dd></div>
             </dl>
@@ -358,6 +361,7 @@ export default function Contacts() {
               <label className="text-sm font-semibold">Email<input required type="email" className={`${input} mt-1`} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
               <label className="text-sm font-semibold">Phone<input className={`${input} mt-1`} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
               <label className="text-sm font-semibold">Company<input className={`${input} mt-1`} value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} /></label>
+              <label className="text-sm font-semibold sm:col-span-2">Website<input className={`${input} mt-1`} placeholder="https://" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} /></label>
               <label className="text-sm font-semibold">Status
                 <select className={`${input} mt-1 capitalize`} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
                   {statuses.map((s) => <option key={s} value={s}>{s}</option>)}

@@ -161,6 +161,12 @@ class AvailabilityService
         ];
     }
 
+    /** Drop cached external free/busy for a host (call after any booking change so freed slots reappear at once). */
+    public static function bustBusy(int $hostId): void
+    {
+        Cache::put('busyv:'.$hostId, (int) Cache::get('busyv:'.$hostId, 0) + 1, 86400);
+    }
+
     /**
      * Busy periods from a connected external calendar (Google or Outlook), cached for 60 seconds.
      *
@@ -175,7 +181,7 @@ class AvailabilityService
             return [];
         }
 
-        $key = 'busy:'.$provider.':'.$host->id.':'.intdiv($fromTs, 3600).':'.intdiv($toTs, 3600);
+        $key = 'busy:'.Cache::get('busyv:'.$host->id, 0).':'.$provider.':'.$host->id.':'.intdiv($fromTs, 3600).':'.intdiv($toTs, 3600);
 
         if (! $fresh && Cache::has($key)) {
             return Cache::get($key);

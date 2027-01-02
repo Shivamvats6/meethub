@@ -13,6 +13,9 @@ type Booking = {
   id: number
   invitee_name: string
   invitee_email: string
+  invitee_phone?: string | null
+  invitee_company?: string | null
+  invitee_website?: string | null
   notes: string | null
   starts_at: string
   ends_at: string
@@ -81,7 +84,7 @@ export default function Bookings() {
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
     const list = items.filter((b) => {
-      if (needle && !`${b.invitee_name} ${b.invitee_email} ${b.event_type ?? ''} ${(b.guests ?? []).join(' ')}`.toLowerCase().includes(needle)) return false
+      if (needle && !`${b.invitee_name} ${b.invitee_email} ${b.invitee_phone ?? ''} ${b.invitee_company ?? ''} ${b.event_type ?? ''} ${(b.guests ?? []).join(' ')}`.toLowerCase().includes(needle)) return false
       if (fEvent && String(b.event_type_id) !== fEvent) return false
       if (fHost && String(b.host_id) !== fHost) return false
       if (fApp && b.meeting_provider !== fApp) return false
@@ -182,7 +185,7 @@ export default function Bookings() {
                   <div className="min-w-0 flex-1">
                     <p className="text-base font-extrabold tabular">{timeLabel(b.starts_at, tz)} – {timeLabel(b.ends_at, tz)}</p>
                     <p className="truncate text-sm font-semibold">{b.invitee_name}</p>
-                    <p className="truncate text-xs text-ink-soft">{b.invitee_email}</p>
+                    <p className="truncate text-xs text-ink-soft">{[b.invitee_email, b.invitee_phone, b.invitee_company].filter(Boolean).join(' · ')}</p>
                   </div>
                   {b.status === 'no_show' && <span className="chip bg-brand-50 text-brand-700">No-show</span>}
                 </div>

@@ -13,6 +13,7 @@ import { useApp } from '../context/AppContext'
 type Row = { label: string; value: number }
 type Data = {
   days: number
+  ahead?: number
   from: string
   to: string
   summary: { total: number; completed: number; upcoming: number; cancelled: number; no_show: number; cancel_rate: number; completion_rate: number; hours_booked?: number }
@@ -98,7 +99,7 @@ export default function Analytics() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Analytics &amp; reports</h1>
-          <p className="text-sm text-ink-soft">{admin ? 'Whole team' : 'Your meetings'}{d ? ` · ${d.from} → ${d.to} (${d.days} days)` : ''}</p>
+          <p className="text-sm text-ink-soft">{admin ? 'Whole team' : 'Your meetings'}{d ? ` · ${d.from} → ${d.to} (${d.days} days${d.ahead ? ` + next ${d.ahead} upcoming` : ''})` : ''}</p>
         </div>
         <a href={withBase(`/api/analytics/export?${qs}`)} className="btn-ghost"><Download size={16} /> Export bookings CSV</a>
       </div>

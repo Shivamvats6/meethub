@@ -12,7 +12,9 @@ class ContactService
     public function fromBooking(Booking $booking): ?Contact
     {
         try {
-            $contact = $this->upsert($booking->invitee_email, $booking->invitee_name, 'booking');
+            $contact = $this->upsert($booking->invitee_email, $booking->invitee_name, 'booking', [
+                'phone' => $booking->invitee_phone, 'company' => $booking->invitee_company, 'website' => $booking->invitee_website,
+            ]);
             $booking->update(['contact_id' => $contact->id]);
 
             return $contact;
@@ -47,7 +49,8 @@ class ContactService
         }
     }
 
-    private function upsert(string $email, ?string $name, string $source): Contact
+    /** @param array<string, ?string> $extra phone / company / website: only ever fill blanks, never overwrite what is already on the contact */
+    private function upsert(string $email, ?string $name, string $source, array $extra = []): Contact
     {
         $email = mb_strtolower(trim($email));
         $contact = Contact::where('email', $email)->first();
@@ -59,14 +62,35 @@ class ContactService
                 'status' => 'new',
                 'source' => $source,
                 'last_activity_at' => now(),
-            ]);
+            ] + self::clean($extra));
+        }
+
+        $fill = [];
+        foreach (self::clean($extra) as $k => $v) {
+            if (empty($contact->{$k})) {
+                $fill[$k] = $v;
+            }
         }
 
         $contact->update(array_filter([
             'name' => $contact->name === '' || $contact->name === strstr($email, '@', true) ? $name : null,
             'last_activity_at' => now(),
-        ], fn ($v) => $v !== null && $v !== ''));
+        ] + $fill, fn ($v) => $v !== null && $v !== ''));
 
         return $contact;
+    }
+
+    /** @param array<string, ?string> $extra @return array<string, string> */
+    private static function clean(array $extra): array
+    {
+        $out = [];
+        foreach (['phone' => 50, 'company' => 150, 'website' => 190] as $k => $max) {
+            $v = trim((string) ($extra[$k] ?? ''));
+            if ($v !== '') {
+                $out[$k] = mb_substr($v, 0, $max);
+            }
+        }
+
+        return $out;
     }
 }

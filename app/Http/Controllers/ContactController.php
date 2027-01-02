@@ -15,7 +15,7 @@ class ContactController extends Controller
     {
         $contacts = Contact::query()
             ->withCount('bookings')
-            ->when($request->query('q'), fn ($q, $s) => $q->where(fn ($w) => $w->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%")->orWhere('company', 'like', "%{$s}%")))
+            ->when($request->query('q'), fn ($q, $s) => $q->where(fn ($w) => $w->where('name', 'like', "%{$s}%")->orWhere('email', 'like', "%{$s}%")->orWhere('company', 'like', "%{$s}%")->orWhere('phone', 'like', "%{$s}%")->orWhere('website', 'like', "%{$s}%")))
             ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
             ->when($request->query('tag'), fn ($q, $t) => $q->where('tags', 'like', '%"'.str_replace(['%', '"'], '', $t).'"%'))
             ->orderByDesc('last_activity_at')->orderByDesc('id')
@@ -142,6 +142,7 @@ class ContactController extends Controller
                 'name' => mb_substr($name !== '' ? $name : strstr($email, '@', true), 0, 150),
                 'phone' => ($v = trim((string) ($row['phone'] ?? ''))) !== '' ? mb_substr($v, 0, 50) : null,
                 'company' => ($v = trim((string) ($row['company'] ?? ''))) !== '' ? mb_substr($v, 0, 150) : null,
+                'website' => ($v = trim((string) ($row['website'] ?? ''))) !== '' ? mb_substr($v, 0, 190) : null,
                 'notes' => ($v = trim((string) ($row['notes'] ?? ''))) !== '' ? mb_substr($v, 0, 5000) : null,
             ];
 
@@ -209,12 +210,12 @@ class ContactController extends Controller
     {
         return response()->streamDownload(function () {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Name', 'Email', 'Phone', 'Company', 'Status', 'Tags', 'Source', 'Bookings', 'Last activity', 'Created']);
+            fputcsv($out, ['Name', 'Email', 'Phone', 'Company', 'Website', 'Status', 'Tags', 'Source', 'Bookings', 'Last activity', 'Created']);
 
             Contact::withCount('bookings')->orderBy('id')->chunk(200, function ($rows) use ($out) {
                 foreach ($rows as $c) {
                     fputcsv($out, array_map([$this, 'csvSafe'], [
-                        $c->name, $c->email, $c->phone, $c->company, $c->status, implode('; ', $c->tags ?? []), $c->source,
+                        $c->name, $c->email, $c->phone, $c->company, $c->website, $c->status, implode('; ', $c->tags ?? []), $c->source,
                         $c->bookings_count, $c->last_activity_at?->toDateTimeString(), $c->created_at->toDateTimeString(),
                     ]));
                 }
@@ -238,6 +239,7 @@ class ContactController extends Controller
             'email' => 'required|email|max:190',
             'phone' => 'nullable|string|max:50',
             'company' => 'nullable|string|max:150',
+            'website' => 'nullable|string|max:190',
             'status' => ['required', Rule::in(Contact::STATUSES)],
             'tags' => 'nullable|array|max:20',
             'tags.*' => 'string|max:40',
@@ -258,6 +260,7 @@ class ContactController extends Controller
             'email' => $c->email,
             'phone' => $c->phone,
             'company' => $c->company,
+            'website' => $c->website,
             'status' => $c->status,
             'tags' => $c->tags ?? [],
             'notes' => $c->notes,

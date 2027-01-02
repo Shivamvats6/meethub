@@ -80,6 +80,8 @@ class PublicBookingController extends Controller
             'start' => 'required|date',
             'name' => 'required|string|max:120',
             'email' => 'required|email|max:190',
+            'company' => 'nullable|string|max:150',
+            'website' => 'nullable|string|max:190',
             'phone' => ['nullable', 'string', 'max:30', 'regex:/^[0-9+()\\-\\s.]{6,30}$/'],
             'timezone' => ['required', 'string', new \App\Rules\AnyTimezone],
             'location' => ['required', Rule::in($event->locations)],

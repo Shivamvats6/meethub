@@ -48,7 +48,7 @@ class AnalyticsController extends Controller
     {
         $user = $request->user();
         $tz = $user->timezone ?: 'UTC';
-        [$from, $to, $days] = $this->range($request, $tz);
+        [$from, $to, $days, $ahead] = $this->range($request, $tz);
         $filters = $request->only(['event_type_id', 'host_id', 'provider']);
         $now = time();
 
@@ -58,6 +58,9 @@ class AnalyticsController extends Controller
         $rows = self::rows($user, $from, $to, $filters);
         $prev = Stats::summarize(self::rows($user, $prevFrom, $prevTo, $filters), $now);
         $cur = Stats::summarize($rows, $now);
+        // The % change compares like with like: only the past part of the window against the period before it.
+        $endToday = Carbon::now($tz)->endOfDay()->timestamp;
+        $curPast = Stats::summarize(array_values(array_filter($rows, fn ($r) => $r['starts'] <= $endToday)), $now);
 
         $active = array_values(array_filter($rows, fn ($r) => $r['status'] !== 'cancelled'));
 
@@ -100,15 +103,16 @@ class AnalyticsController extends Controller
 
         return response()->json([
             'days' => $days,
+            'ahead' => $ahead,
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
             'summary' => $cur,
             'previous' => $prev,
             'change' => [
-                'total' => Stats::pctChange($cur['total'], $prev['total']),
-                'completed' => Stats::pctChange($cur['completed'], $prev['completed']),
+                'total' => Stats::pctChange($curPast['total'], $prev['total']),
+                'completed' => Stats::pctChange($curPast['completed'], $prev['completed']),
             ],
-            'series' => Stats::dailySeries($rows, $tz, $from->toDateString(), $days),
+            'series' => Stats::dailySeries($rows, $tz, $from->toDateString(), $days + $ahead),
             'busiest' => $this->busiest($rows, $tz),
             'by_event_type' => $byEvent,
             'by_host' => $byHost,
@@ -164,7 +168,7 @@ class AnalyticsController extends Controller
         }, 'bookings-report-'.date('Y-m-d').'.csv', ['Content-Type' => 'text/csv']);
     }
 
-    /** @return array{0: Carbon, 1: Carbon, 2: int} from, to, number of days */
+    /** @return array{0: Carbon, 1: Carbon, 2: int, 3: int} from, to, number of past days, extra upcoming days */
     private function range(Request $request, string $tz): array
     {
         $f = $request->query('from');
@@ -182,12 +186,13 @@ class AnalyticsController extends Controller
                 $from = $to->copy()->subDays(730)->startOfDay();
             }
 
-            return [$from, $to, max(1, (int) $from->diffInDays($to) + 1)];
+            return [$from, $to, max(1, (int) $from->diffInDays($to) + 1), 0];
         }
 
         $days = max(1, min(730, (int) $request->query('days', 30)));
 
-        return [Carbon::now($tz)->subDays($days - 1)->startOfDay(), Carbon::now($tz)->endOfDay(), $days];
+        // "Last N days" also includes the next 30 days, so meetings that are booked but still upcoming are counted.
+        return [Carbon::now($tz)->subDays($days - 1)->startOfDay(), Carbon::now($tz)->addDays(30)->endOfDay(), $days, 30];
     }
 
     /** Money report per currency: invoiced in range, collected in range, outstanding now, GST collected. @return array<string, mixed> */

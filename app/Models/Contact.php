@@ -9,7 +9,7 @@ class Contact extends Model
 {
     public const STATUSES = ['new', 'contacted', 'qualified', 'customer', 'lost'];
 
-    protected $fillable = ['name', 'email', 'phone', 'company', 'status', 'tags', 'notes', 'source', 'last_activity_at'];
+    protected $fillable = ['name', 'email', 'phone', 'company', 'website', 'status', 'tags', 'notes', 'source', 'last_activity_at'];
 
     protected $casts = ['tags' => 'array', 'last_activity_at' => 'datetime'];
 

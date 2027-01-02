@@ -33,6 +33,7 @@ class ProcessCancelledBooking implements ShouldQueue
             report($e);
         }
 
+        \App\Services\AvailabilityService::bustBusy($booking->host_id); // Google/Outlook event moved: re-read free/busy
         $workflows->fire('booking_cancelled', $booking);
         app(\App\Services\GuestNotifier::class)->cancelled($booking);
         app(\App\Services\GuestNotifier::class)->organizer($booking, 'cancelled');

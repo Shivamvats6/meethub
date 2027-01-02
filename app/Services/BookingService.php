@@ -57,6 +57,8 @@ class BookingService
                 'invitee_name' => $data['name'],
                 'invitee_email' => $data['email'],
                 'invitee_phone' => $data['phone'] ?? null,
+                'invitee_company' => $data['company'] ?? null,
+                'invitee_website' => $data['website'] ?? null,
                 'guests' => ($g = GuestNotifier::clean($data['guests'] ?? null, [$data['email'], $host->email])) ? $g : null,
                 'invitee_timezone' => $data['timezone'] ?? 'UTC',
                 'notes' => $data['notes'] ?? null,
@@ -81,6 +83,7 @@ class BookingService
         \App\Services\Notify::bookingCreated($booking);
 
         // Runs right after the response is sent (no cron / worker needed for this).
+        AvailabilityService::bustBusy($booking->host_id);
         ProcessNewBooking::dispatchAfterResponse($booking->id);
 
         return $booking;
@@ -141,6 +144,7 @@ class BookingService
             WorkflowLog::where('booking_id', $booking->id)->where('run_key', 'like', 't%')->delete();
         });
 
+        AvailabilityService::bustBusy($booking->host_id);
         ProcessRescheduledBooking::dispatchAfterResponse($booking->id);
 
         $booking = $booking->fresh(['eventType', 'host']);
@@ -166,6 +170,7 @@ class BookingService
             'cancel_reason' => $reason,
         ]);
 
+        AvailabilityService::bustBusy($booking->host_id);
         \App\Services\Notify::bookingCancelled($booking, $by);
         ProcessCancelledBooking::dispatchAfterResponse($booking->id);
     }

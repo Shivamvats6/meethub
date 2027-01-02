@@ -207,7 +207,7 @@ export function BookingFlow() {
   const [dayKey, setDayKey] = useState<string | undefined>()
   const [time, setTime] = useState<string | undefined>()
   const [step, setStep] = useState<'pick' | 'details' | 'done'>('pick')
-  const [form, setForm] = useState({ name: search.get('name') ?? '', email: search.get('email') ?? '', phone: '', notes: '' })
+  const [form, setForm] = useState({ name: search.get('name') ?? '', email: search.get('email') ?? '', phone: '', company: '', website: '', notes: '' })
   const [answers, setAnswers] = useState<Answers>({})
   const [guests, setGuests] = useState<string[]>([])
   const [emailsOn, setEmailsOn] = useState(true)
@@ -255,7 +255,7 @@ export function BookingFlow() {
     setError('')
     try {
       const r = await post(`/api/public/u/${hostSlug}/${eventSlug}/book`, {
-        start: time, name: form.name, email: form.email, phone: form.phone || null, notes: form.notes || null, timezone: tz, location, guests,
+        start: time, name: form.name, email: form.email, phone: form.phone || null, company: form.company || null, website: form.website || null, notes: form.notes || null, timezone: tz, location, guests,
         answers, routing_submission_id: search.get('sub') ? Number(search.get('sub')) : null,
         utm_source: search.get('utm_source'), utm_medium: search.get('utm_medium'), utm_campaign: search.get('utm_campaign'),
       })
@@ -355,6 +355,10 @@ export function BookingFlow() {
                 <div className="sm:col-span-2"><label className="mb-1.5 block text-sm font-semibold">Mobile number <span className="font-normal text-ink-mute">(optional, for SMS reminders)</span></label>
                   <input className={input} type="tel" inputMode="tel" placeholder="+91 98765 43210" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
               )}
+              <div><label className="mb-1.5 block text-sm font-semibold">Company <span className="font-normal text-ink-mute">(optional)</span></label>
+                <input className={input} autoComplete="organization" value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} /></div>
+              <div><label className="mb-1.5 block text-sm font-semibold">Website <span className="font-normal text-ink-mute">(optional)</span></label>
+                <input className={input} inputMode="url" autoComplete="url" placeholder="https://" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} /></div>
               <QuestionInputs questions={event.questions ?? []} answers={answers} onChange={setAnswers} />
             </div>
             {event.locations.length > 1 && (

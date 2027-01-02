@@ -109,15 +109,15 @@ class DashboardController extends Controller
         $items = [];
 
         $scope(Booking::with(['eventType:id,name']))->orderByDesc('created_at')->limit(8)->get()->each(function (Booking $b) use (&$items) {
-            $items[] = ['title' => 'New booking received', 'sub' => $b->invitee_name.' booked '.($b->eventType?->name ?? 'a meeting'), 'at' => $b->created_at, 'kind' => 'booking'];
+            $items[] = ['title' => 'New booking received', 'sub' => $b->invitee_name.' booked '.($b->eventType?->name ?? 'a meeting'), 'at' => $b->created_at, 'kind' => 'booking', 'booking' => $b->id];
         });
 
         $scope(Booking::with(['eventType:id,name']))->where('status', 'cancelled')->orderByDesc('updated_at')->limit(5)->get()->each(function (Booking $b) use (&$items) {
-            $items[] = ['title' => 'Meeting cancelled', 'sub' => $b->invitee_name.' – '.($b->eventType?->name ?? 'meeting'), 'at' => $b->updated_at, 'kind' => 'cancel'];
+            $items[] = ['title' => 'Meeting cancelled', 'sub' => $b->invitee_name.' – '.($b->eventType?->name ?? 'meeting'), 'at' => $b->updated_at, 'kind' => 'cancel', 'booking' => $b->id];
         });
 
         $scope(Booking::with(['eventType:id,name']))->where('reschedule_count', '>', 0)->orderByDesc('updated_at')->limit(5)->get()->each(function (Booking $b) use (&$items) {
-            $items[] = ['title' => 'Meeting rescheduled', 'sub' => $b->invitee_name.' moved '.($b->eventType?->name ?? 'a meeting'), 'at' => $b->updated_at, 'kind' => 'resched'];
+            $items[] = ['title' => 'Meeting rescheduled', 'sub' => $b->invitee_name.' moved '.($b->eventType?->name ?? 'a meeting'), 'at' => $b->updated_at, 'kind' => 'resched', 'booking' => $b->id];
         });
 
         if ($user->isAdmin()) {
@@ -134,7 +134,19 @@ class DashboardController extends Controller
             $items[] = ['title' => $i->status === 'paid' ? 'Invoice paid' : 'Invoice created', 'sub' => $i->number.' for '.$i->client_name, 'at' => $i->status === 'paid' && $i->paid_at ? $i->paid_at : $i->created_at, 'kind' => 'invoice'];
         });
 
-        usort($items, fn ($a, $b) => $b['at'] <=> $a['at']);
+        $rank = ['resched' => 3, 'cancel' => 2, 'booking' => 1];
+        usort($items, fn ($a, $b) => ($b['at'] <=> $a['at']) ?: (($rank[$b['kind']] ?? 0) <=> ($rank[$a['kind']] ?? 0)));
+
+        // One line per meeting: a booking that was later rescheduled or cancelled shows only that latest event,
+        // not "New booking" and "Rescheduled" side by side for the same meeting.
+        $seen = [];
+        $items = array_values(array_filter($items, function ($i) use (&$seen) {
+            if (! isset($i['booking'])) {
+                return true;
+            }
+
+            return ! isset($seen[$i['booking']]) && ($seen[$i['booking']] = true);
+        }));
 
         return array_map(fn ($i) => ['title' => $i['title'], 'sub' => $i['sub'], 'at' => $i['at']->toIso8601String(), 'kind' => $i['kind']], array_slice($items, 0, 8));
     }
