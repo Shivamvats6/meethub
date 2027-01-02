@@ -13,6 +13,17 @@ export const dateKey = (iso: string | Date, tz: string) =>
 export const cellKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
+/** Like timeLabel but lets the caller pick a 12h or 24h clock. */
+export const timeLabelH = (iso: string | Date, tz: string, h12: boolean) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: h12 ? 'numeric' : '2-digit', minute: '2-digit', hourCycle: h12 ? 'h12' : 'h23' }).format(new Date(iso))
+
+/** "India Standard Time", "Pacific Daylight Time" ... for the zone at the given instant. */
+export function tzLongName(tz: string, at: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'long' }).formatToParts(at).find((p) => p.type === 'timeZoneName')?.value ?? tz
+  } catch { return tz }
+}
+
 export const timeLabel = (iso: string | Date, tz: string) =>
   new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso))
 

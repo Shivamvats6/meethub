@@ -240,6 +240,7 @@ Route::prefix('{tenant}')
 
             Route::get('/bookings', [BookingController::class, 'index']);
             Route::post('/bookings', [BookingController::class, 'store']);
+            Route::get('/bookings/{booking}', [BookingController::class, 'show'])->whereNumber('booking');
             Route::get('/event-types/{eventType}/slots', [EventTypeController::class, 'slots']);
             Route::post('/bookings/{booking}/cancel', [BookingController::class, 'cancel']);
             Route::post('/bookings/{booking}/no-show', [BookingController::class, 'noShow']);

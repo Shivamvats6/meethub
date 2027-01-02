@@ -20,10 +20,11 @@ type Props = {
   error: string
   multiHost: boolean
   onAdd: () => void
+  onOpen?: (id: number) => void
 }
 
 /** Phone layout: pick a day on top (week strip or full month), see that day's meetings right below. */
-export default function MobileCalendar({ date, setDate, byDay, tz, todayKey, now, loading, error, multiHost, onAdd }: Props) {
+export default function MobileCalendar({ date, setDate, byDay, tz, todayKey, now, loading, error, multiHost, onAdd, onOpen }: Props) {
   const [open, setOpen] = useState(false)
   const selKey = cellKey(date)
   const isToday = selKey === todayKey
@@ -124,7 +125,7 @@ export default function MobileCalendar({ date, setDate, byDay, tz, todayKey, now
             const past = isToday ? en <= t : selKey < todayKey
             const bad = e.status === 'no_show' || e.status === 'cancelled'
             return (
-              <li key={e.id} className={`flex gap-3 rounded-2xl border bg-white p-3 shadow-card ${live ? 'border-brand-300 ring-2 ring-brand-100' : 'border-slate-100'} ${past || bad ? 'opacity-70' : ''}`}>
+              <li key={e.id} role="button" tabIndex={0} onClick={() => onOpen?.(e.id)} onKeyDown={(k) => { if (k.key === 'Enter') onOpen?.(e.id) }} className={`flex cursor-pointer gap-3 rounded-2xl border bg-white p-3 text-left shadow-card active:scale-[.99] ${live ? 'border-brand-300 ring-2 ring-brand-100' : 'border-slate-100'} ${past || bad ? 'opacity-70' : ''}`}>
                 <div className="w-[74px] shrink-0 whitespace-nowrap text-right leading-tight">
                   <p className="text-[14px] font-extrabold tabular">{timeLabel(e.starts_at, tz)}</p>
                   <p className="mt-0.5 text-xs text-ink-mute tabular">{timeLabel(e.ends_at, tz)}</p>

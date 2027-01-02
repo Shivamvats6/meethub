@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Loader2, Plus } from 'lucide-react'
 import ScheduleModal from '../components/ScheduleModal'
 import MiniCalendar from '../components/MiniCalendar'
 import MobileCalendar from '../components/MobileCalendar'
+import MeetingModal from '../components/MeetingModal'
 import ProviderIcon from '../components/ProviderIcon'
 import { useApp } from '../context/AppContext'
 import { get } from '../lib/api'
@@ -39,6 +40,7 @@ export default function CalendarPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [scheduling, setScheduling] = useState(false)
+  const [openId, setOpenId] = useState<number | null>(null)
   const [reload, setReload] = useState(0)
   const [nowTick, setNowTick] = useState(() => new Date())
 
@@ -91,11 +93,11 @@ export default function CalendarPage() {
     const b = block(e)
     if (b.outside) return null
     return (
-      <div className={`absolute inset-x-1 overflow-hidden rounded-lg border-l-4 bg-white p-1.5 shadow-card ${e.status === 'no_show' ? 'opacity-60' : ''}`}
+      <button type="button" onClick={() => setOpenId(e.id)} className={`absolute inset-x-1 overflow-hidden rounded-lg border-l-4 bg-white p-1.5 text-left shadow-card transition hover:z-20 hover:shadow-lg hover:ring-2 hover:ring-brand-200 ${e.status === 'no_show' ? 'opacity-60' : ''}`}
         style={{ top: b.top, height: b.height, borderColor: e.color }} title={`${e.title}\n${timeLabel(e.starts_at, tz)} – ${timeLabel(e.ends_at, tz)}${showHost && e.host_name ? `\nHost: ${e.host_name}` : ''}`}>
         <p className="flex items-center gap-1 truncate text-xs font-bold"><ProviderIcon provider={e.provider} size={12} /> <span className="truncate">{e.title}</span></p>
         <p className="text-[11px] text-ink-soft tabular">{timeLabel(e.starts_at, tz)} – {timeLabel(e.ends_at, tz)}</p>
-      </div>
+      </button>
     )
   }
 
@@ -121,7 +123,8 @@ export default function CalendarPage() {
   if (phone) {
     return (
       <>
-        <MobileCalendar date={date} setDate={setDate} byDay={byDay} tz={tz} todayKey={todayKey} now={nowTick} loading={loading} error={error} multiHost={hosts.length > 1} onAdd={() => setScheduling(true)} />
+        <MobileCalendar date={date} setDate={setDate} byDay={byDay} tz={tz} todayKey={todayKey} now={nowTick} loading={loading} error={error} multiHost={hosts.length > 1} onAdd={() => setScheduling(true)} onOpen={setOpenId} />
+        {openId !== null && <MeetingModal id={openId} tz={tz} onClose={() => setOpenId(null)} onChanged={() => setReload((n) => n + 1)} />}
         {scheduling && <ScheduleModal initialDate={date} onClose={() => setScheduling(false)} onCreated={() => { setScheduling(false); setReload((n) => n + 1) }} />}
       </>
     )
@@ -219,18 +222,18 @@ export default function CalendarPage() {
                   const list = byDay[cellKey(d)] ?? []
                   const inMonth = d.getMonth() === date.getMonth()
                   return (
-                    <button key={d.toISOString()} onClick={() => { setDate(d); setView('Day') }}
-                      className={`min-h-[104px] border-b border-l border-slate-100 p-1.5 text-left align-top hover:bg-slate-50 ${inMonth ? '' : 'bg-slate-50/60 text-ink-mute'}`}>
+                    <div key={d.toISOString()} role="button" tabIndex={0} onClick={() => { setDate(d); setView('Day') }} onKeyDown={(k) => { if (k.key === 'Enter') { setDate(d); setView('Day') } }}
+                      className={`min-h-[104px] cursor-pointer border-b border-l border-slate-100 p-1.5 text-left align-top hover:bg-slate-50 ${inMonth ? '' : 'bg-slate-50/60 text-ink-mute'}`}>
                       <span className={`mb-1 inline-grid h-6 w-6 place-items-center rounded-full text-xs font-bold ${cellKey(d) === todayKey ? 'bg-brand-600 text-white' : ''}`}>{d.getDate()}</span>
                       <div className="space-y-1">
                         {list.slice(0, 3).map((e) => (
-                          <p key={e.id} className="truncate rounded border-l-2 bg-white px-1 py-0.5 text-[11px] font-semibold shadow-sm" style={{ borderColor: e.color }}>
+                          <button type="button" key={e.id} onClick={(ev) => { ev.stopPropagation(); setOpenId(e.id) }} className="block w-full truncate rounded border-l-2 bg-white px-1 py-0.5 text-left text-[11px] font-semibold shadow-sm hover:bg-brand-50" style={{ borderColor: e.color }}>
                             {timeLabel(e.starts_at, tz).replace(' ', '').toLowerCase()} {e.invitee_name}
-                          </p>
+                          </button>
                         ))}
                         {list.length > 3 && <p className="text-[11px] font-semibold text-brand-600">+{list.length - 3} more</p>}
                       </div>
-                    </button>
+                    </div>
                   )
                 })}
               </div>
@@ -250,6 +253,7 @@ export default function CalendarPage() {
         {view === 'Month' && <p className="mt-3 text-xs text-ink-mute">Month numbers use the bookings loaded for the visible grid.</p>}
       </aside>
       {scheduling && <ScheduleModal initialDate={date} onClose={() => setScheduling(false)} onCreated={() => { setScheduling(false); setReload((n) => n + 1) }} />}
+      {openId !== null && <MeetingModal id={openId} tz={tz} onClose={() => setOpenId(null)} onChanged={() => setReload((n) => n + 1)} />}
     </div>
   )
 }

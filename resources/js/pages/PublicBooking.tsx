@@ -9,7 +9,13 @@ import MiniCalendar from '../components/MiniCalendar'
 import { Answers, Question, QuestionInputs } from '../components/QuestionFields'
 import { useApp } from '../context/AppContext'
 import { get, post } from '../lib/api'
-import { browserTz, cellKey, dateKey, longDate, shortDate, timeLabel, timezones } from '../lib/format'
+import { browserTz, cellKey, dateKey, longDate, shortDate, timeLabelH } from '../lib/format'
+import { getHour12, useHour12 } from '../lib/hour12'
+import TimezonePicker from '../components/TimezonePicker'
+import PoweredRibbon from '../components/PoweredRibbon'
+
+/** 12h/24h follows the visitor's choice in the time zone picker. */
+const timeLabel = (iso: string | Date, tz: string) => timeLabelH(iso, tz, getHour12())
 
 type Host = { name: string; slug: string; job_title: string | null; timezone: string }
 type EventInfo = {
@@ -80,7 +86,7 @@ function Scheduler({ tz, setTz, byDay, loading, noSlots, dayKey, time, onDay, on
   dayKey?: string; time?: string; onDay: (k: string) => void; onTime: (t: string) => void; onMonth: (d: Date) => void
   onNext: () => void; nextLabel?: string; heading?: string
 }) {
-  const zones = useMemo(() => timezones(), [])
+  useHour12()
   const daySlots = dayKey ? byDay.get(dayKey) ?? [] : []
   return (
     <div className="p-6 lg:p-8">
@@ -95,16 +101,7 @@ function Scheduler({ tz, setTz, byDay, loading, noSlots, dayKey, time, onDay, on
           />
           {loading && <p className="mt-2 flex items-center justify-center gap-2 text-xs text-ink-soft"><Loader2 size={13} className="animate-spin" /> Loading times...</p>}
           {!loading && noSlots && <p className="mt-2 text-center text-xs text-ink-soft">No times available this month.</p>}
-          <div className="mt-4">
-            <p className="mb-1 text-xs font-extrabold uppercase tracking-wide text-ink-mute">Time zone</p>
-            <label className="relative flex items-center gap-2 text-sm font-semibold">
-              <Globe size={15} className="text-ink-soft" />
-              <select className="w-full max-w-[280px] cursor-pointer truncate rounded-lg border border-transparent bg-transparent py-1 pr-2 hover:border-slate-200" value={tz} onChange={(e) => setTz(e.target.value)}>
-                {!zones.includes(tz) && <option value={tz}>{tz}</option>}
-                {zones.map((z) => <option key={z} value={z}>{z}</option>)}
-              </select>
-            </label>
-          </div>
+          <div className="mt-4"><TimezonePicker value={tz} onChange={setTz} /></div>
         </div>
 
         {dayKey && (
@@ -193,6 +190,7 @@ export function HostPage() {
 
 /* ------------------------- /book/:host/:event ------------------------- */
 export function BookingFlow() {
+  useHour12()
   const { host: hostSlug, event: eventSlug } = useParams()
   const [search] = useSearchParams()
   const [host, setHost] = useState<Host | null>(null)
@@ -322,7 +320,8 @@ export function BookingFlow() {
 
   return (
     <Shell wide>
-      <div className="card overflow-hidden !p-0 lg:grid lg:grid-cols-[300px_1fr]">
+      <div className="card relative overflow-hidden !p-0 lg:grid lg:grid-cols-[300px_1fr]">
+        <PoweredRibbon />
         <InfoPanel host={host} event={event}>
           {step === 'details' && time && endTime && (
             <div className="mt-1 space-y-1.5 rounded-xl bg-brand-50 p-3 text-brand-700">
@@ -395,6 +394,7 @@ export function BookingFlow() {
 
 /* ---------------------------- /booking/:uuid ---------------------------- */
 export function ManageBooking() {
+  useHour12()
   const { uuid } = useParams()
   const [search] = useSearchParams()
   const token = search.get('token') ?? ''
@@ -472,6 +472,7 @@ export function ManageBooking() {
 function ReschedulePicker({ uuid, token, booking, onBack, onDone }: {
   uuid: string; token: string; booking: BookingInfo; onBack: () => void; onDone: (b: BookingInfo) => void
 }) {
+  useHour12()
   const [tz, setTz] = useState(booking.invitee_timezone || browserTz())
   const [slots, setSlots] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
@@ -517,7 +518,8 @@ function ReschedulePicker({ uuid, token, booking, onBack, onDone }: {
   }
 
   return (
-    <div className="card overflow-hidden !p-0 lg:grid lg:grid-cols-[300px_1fr]">
+    <div className="card relative overflow-hidden !p-0 lg:grid lg:grid-cols-[300px_1fr]">
+        <PoweredRibbon />
       <aside className="border-b border-slate-100 p-6 lg:border-b-0 lg:border-r lg:p-8">
         <Avatar name={booking.host_name} size={48} />
         <p className="mt-3 text-sm font-semibold text-ink-soft">{booking.host_name}</p>

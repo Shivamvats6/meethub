@@ -11,6 +11,7 @@ import { cellKey, dateKey, initials, longDate, shortDate, timeAgo, timeLabel } f
 import { providers } from '../lib/data'
 import ProviderIcon from '../components/ProviderIcon'
 import MiniCalendar from '../components/MiniCalendar'
+import MeetingModal from '../components/MeetingModal'
 import ScheduleModal from '../components/ScheduleModal'
 
 type Stat = { label: string; value: string; delta: number | null; good_when: 'up' | 'down'; spark: number[] }
@@ -103,6 +104,7 @@ export default function Dashboard() {
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [monthEvents, setMonthEvents] = useState<CalEv[]>([])
   const [scheduling, setScheduling] = useState(false)
+  const [openId, setOpenId] = useState<number | null>(null)
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
@@ -245,13 +247,13 @@ export default function Dashboard() {
             ) : (
               <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
                 {dayEvents.map((e) => (
-                  <div key={e.id} className="flex items-center gap-3 rounded-xl border-l-4 bg-white p-2.5 shadow-card" style={{ borderColor: e.color }}>
+                  <button type="button" key={e.id} onClick={() => setOpenId(e.id)} className="flex w-full items-center gap-3 rounded-xl border-l-4 bg-white p-2.5 text-left shadow-card transition hover:bg-brand-50/40 hover:shadow-lg" style={{ borderColor: e.color }}>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-bold">{e.event ?? 'Meeting'} · {e.invitee_name}</p>
                       <p className="text-xs text-ink-soft tabular">{timeLabel(e.starts_at, tz)} – {timeLabel(e.ends_at, tz)}{e.host_name && user?.role === 'admin' ? ` · ${e.host_name}` : ''}</p>
                     </div>
                     <ProviderIcon provider={e.provider} size={22} />
-                  </div>
+                  </button>
                 ))}
                 <button onClick={() => setScheduling(true)} className="w-full rounded-xl py-2 text-xs font-semibold text-brand-600 hover:bg-brand-50">+ Add another meeting</button>
               </div>
@@ -276,7 +278,7 @@ export default function Dashboard() {
             {data.today.map((s) => {
               const past = new Date(s.ends_at) < now
               return (
-                <div key={s.id} className="flex items-center gap-3 py-3">
+                <button type="button" key={s.id} onClick={() => setOpenId(s.id)} className="flex w-full items-center gap-3 rounded-xl px-1 py-3 text-left transition hover:bg-slate-50">
                   <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-bold text-brand-700">{initials(s.invitee_name)}</div>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-semibold text-ink-soft tabular">{timeLabel(s.starts_at, tz)} – {timeLabel(s.ends_at, tz)}</p>
@@ -284,7 +286,7 @@ export default function Dashboard() {
                     <p className="flex items-center gap-1.5 text-xs text-ink-soft"><ProviderIcon provider={s.provider} size={14} /> {providers[s.provider]?.label ?? s.provider}{s.duration ? ` · ${s.duration} min` : ''}</p>
                   </div>
                   <span className={`chip ${past ? 'bg-slate-100 text-slate-600' : 'bg-brand-50 text-brand-700'}`}>{past ? 'Done' : 'Upcoming'}</span>
-                </div>
+                </button>
               )
             })}
           </div>
@@ -339,6 +341,7 @@ export default function Dashboard() {
         </section>
       </div>
       {scheduling && <ScheduleModal initialDate={selected} onClose={() => setScheduling(false)} onCreated={() => { setScheduling(false); setReload((n) => n + 1) }} />}
+      {openId !== null && <MeetingModal id={openId} tz={tz} onClose={() => setOpenId(null)} onChanged={() => setReload((n) => n + 1)} />}
     </div>
   )
 }

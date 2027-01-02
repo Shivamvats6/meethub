@@ -77,7 +77,14 @@ class BookingController extends Controller
             default => $query->where('status', 'confirmed')->where('ends_at', '>=', now())->orderBy('starts_at'),
         };
 
-        $bookings = $query->limit(500)->get()->map(fn (Booking $b) => [
+        $bookings = $query->limit(500)->get()->map(fn (Booking $b) => $this->present($b));
+
+        return response()->json(['bookings' => $bookings]);
+    }
+
+    private function present(Booking $b): array
+    {
+        return [
             'id' => $b->id,
             'invitee_name' => $b->invitee_name,
             'invitee_email' => $b->invitee_email,
@@ -100,9 +107,37 @@ class BookingController extends Controller
             'host_name' => $b->host?->name,
             'host_id' => $b->host_id,
             'guests' => $b->guests ?? [],
-        ]);
+        ];
+    }
 
-        return response()->json(['bookings' => $bookings]);
+    /** Everything about one meeting for the calendar popup: booking, event type, host, contact and how to manage it. */
+    public function show(Request $request, Booking $booking): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isAdmin() || $booking->host_id === $user->id, 403);
+
+        $booking->loadMissing(['eventType', 'host:id,name,email,job_title']);
+        $et = $booking->eventType;
+        $contact = $booking->contact_id ? \App\Models\Contact::find($booking->contact_id) : null;
+
+        return response()->json(['booking' => $this->present($booking) + [
+            'uuid' => $booking->uuid,
+            'cancel_reason' => $booking->cancel_reason,
+            'cancelled_by' => $booking->cancelled_by,
+            'created_at' => $booking->created_at?->toIso8601String(),
+            'utm_source' => $booking->utm_source,
+            'manage_url' => $booking->manageUrl(),
+            'host_email' => $booking->host?->email,
+            'host_title' => $booking->host?->job_title,
+            'event' => $et ? [
+                'name' => $et->name,
+                'description' => $et->description,
+                'duration_minutes' => $et->duration_minutes,
+                'color' => $et->color,
+                'locations' => $et->locations,
+            ] : null,
+            'contact' => $contact ? ['id' => $contact->id, 'status' => $contact->status, 'company' => $contact->company, 'website' => $contact->website, 'phone' => $contact->phone] : null,
+        ]]);
     }
 
     /** Host adds one more view-only guest to an existing booking; they are emailed the invitation. */
